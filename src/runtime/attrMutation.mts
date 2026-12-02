@@ -1,3 +1,4 @@
+import { isElement } from "../util/isElement.mts";
 import {
   ADDED,
   ADDED_ATTR,
@@ -21,25 +22,45 @@ import { traverseAttributes } from "./traverseAttributes.mts";
  * @param records - Array of MutationObserver records describing DOM changes.
  */
 export const onMutation = (records: MutationRecord[]) => {
-  for (const {
-    addedNodes,
-    attributeName,
-    oldValue,
-    removedNodes,
-    target,
-  } of records) {
+  for (
+    let i = 0,
+      l = records.length,
+      addedNodes,
+      attributeName,
+      oldValue,
+      removedNodes,
+      target,
+      j,
+      next;
+    i < l;
+    ++i
+  ) {
+    ({ addedNodes, attributeName, oldValue, removedNodes, target } =
+      records[i]!);
     traverseAttributes(REMOVED | DESTROYED, removedNodes);
     traverseAttributes(ADDED | CREATED, addedNodes);
 
-    if (attributeName) {
-      const has = (target as Element).hasAttribute(attributeName);
-      const had = oldValue != null;
-
-      let mask;
-      has && !had && (mask = ADDED | ADDED_ATTR);
-      !has && had && (mask = REMOVED | REMOVED_ATTR);
-
-      executeRules(mask ?? CHANGED, target as Element, attributeName);
+    if (isElement(target) && attributeName) {
+      if (oldValue == null) {
+        executeRules(ADDED | ADDED_ATTR, target, attributeName);
+      } else {
+        for (j = i + 1; j < l; ++j) {
+          next = records[j]!;
+          if (next.target === target && next.attributeName === attributeName) {
+            break;
+          }
+          next = null;
+        }
+        executeRules(
+          (
+            next ? next.oldValue != null : target.hasAttribute(attributeName)
+          ) ?
+            CHANGED
+          : REMOVED | REMOVED_ATTR,
+          target,
+          attributeName,
+        );
+      }
     }
   }
 };

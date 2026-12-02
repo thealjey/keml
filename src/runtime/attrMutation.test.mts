@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onMutation } from "./attrMutation.mts";
-import { ADDED, CHANGED, executeRules, REMOVED } from "./executeRules.mts";
+import {
+  ADDED,
+  ADDED_ATTR,
+  CHANGED,
+  executeRules,
+  REMOVED,
+  REMOVED_ATTR,
+} from "./executeRules.mts";
 import { traverseAttributes } from "./traverseAttributes.mts";
 
 vi.mock("./executeRules.mts", () => ({
@@ -109,16 +116,79 @@ describe("onMutation", () => {
       addedNodes: [],
       removedNodes: [],
       attributeName: "x",
-      oldValue: null,
+      oldValue: "foo",
       target: el,
     } as unknown as MutationRecord;
 
-    // force CHANGED path by ensuring element state doesn't match add/remove branches
-    el.removeAttribute("x");
+    el.setAttribute("x", "bar");
 
     onMutation([record]);
 
     expect(mockedExecuteRules).toHaveBeenCalledWith(CHANGED, el, "x");
+  });
+
+  it("calls CHANGED when the next matching mutation has a non-null oldValue", () => {
+    const el = document.createElement("div");
+
+    const records = [
+      {
+        addedNodes: [],
+        removedNodes: [],
+        attributeName: "x",
+        oldValue: "foo",
+        target: el,
+      },
+      {
+        addedNodes: [],
+        removedNodes: [],
+        attributeName: "x",
+        oldValue: null,
+        target: el,
+      },
+    ] as unknown as MutationRecord[];
+
+    onMutation(records);
+
+    expect(mockedExecuteRules).toHaveBeenCalledWith(
+      ADDED | ADDED_ATTR,
+      el,
+      "x",
+    );
+    expect(mockedExecuteRules).toHaveBeenCalledWith(
+      REMOVED | REMOVED_ATTR,
+      el,
+      "x",
+    );
+  });
+
+  it("looks for but does not find next", () => {
+    const el = document.createElement("div");
+    const el2 = document.createElement("div");
+
+    const records = [
+      {
+        addedNodes: [],
+        removedNodes: [],
+        attributeName: "x",
+        oldValue: "foo",
+        target: el,
+      },
+      {
+        addedNodes: [],
+        removedNodes: [],
+        attributeName: "x",
+        oldValue: null,
+        target: el2,
+      },
+    ] as unknown as MutationRecord[];
+
+    onMutation(records);
+
+    expect(mockedExecuteRules).toHaveBeenCalledWith(
+      REMOVED | REMOVED_ATTR,
+      el,
+      "x",
+    );
   });
 
   it("does nothing when attributeName is missing", () => {

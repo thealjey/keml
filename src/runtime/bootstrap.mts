@@ -6,7 +6,7 @@ import { markStateRefDirty } from "../render/data.mts";
 import { render } from "../render/render.mts";
 import { mutationObserver } from "./attrMutation.mts";
 import { setEventListener } from "./data.mts";
-import { ADDED } from "./executeRules.mts";
+import { ADDED, CREATED } from "./executeRules.mts";
 import { traverseAttributes } from "./traverseAttributes.mts";
 
 /**
@@ -23,7 +23,7 @@ export const bootstrap = () => {
   } catch {}
 
   setEventListener(onEvent);
-  traverseAttributes(ADDED, document.childNodes);
+  traverseAttributes(ADDED | CREATED, document.childNodes);
 
   mutationObserver.observe(document, {
     attributeOldValue: true,

@@ -7,7 +7,6 @@ import {
 } from "../render/data.mts";
 import { matchObject } from "../util/config.mts";
 import { hasToken } from "../util/hasToken.mts";
-import { isElement } from "../util/isElement.mts";
 import {
   clearTimeoutElements,
   onElements,
@@ -38,36 +37,33 @@ const tokenBehavior = [
  */
 export const onEvent: EventListener = event => {
   const { target, type } = event;
+  const attrName = `on:${type}`;
+  let el = target as Element | null;
+  let attr;
 
-  if (isElement(target)) {
-    const attrName = `on:${type}`;
-    let el: Element | null = target;
-    let attr;
+  while (el && !(attr = el.getAttributeNode?.(attrName))) {
+    el = el.parentElement;
+  }
 
-    while (el && !(attr = el.getAttributeNode(attrName))) {
-      el = el.parentElement;
+  if (el && attr) {
+    const actions = attr.value;
+
+    if ((attr = el.getAttributeNode(`event:${type}`))) {
+      if (process.env["NODE_ENV"] === "docs") {
+        bridge.console.ownerElement = el;
+      }
+      el.hasAttribute("log") && bridge.console.log(event);
+
+      if (!matchObject(attr.value, event)) {
+        return;
+      }
     }
 
-    if (el && attr) {
-      const actions = attr.value;
+    el.hasAttribute(`allow:${type}`) || event.preventDefault();
 
-      if ((attr = el.getAttributeNode(`event:${type}`))) {
-        if (process.env["NODE_ENV"] === "docs") {
-          bridge.console.ownerElement = el;
-        }
-        el.hasAttribute("log") && bridge.console.log(event);
-
-        if (!matchObject(attr.value, event)) {
-          return;
-        }
-      }
-
-      el.hasAttribute(`allow:${type}`) || event.preventDefault();
-
-      for (const [elements, name, action] of tokenBehavior) {
-        for (el of elements) {
-          hasToken(actions, el.getAttribute(name)) && action(el);
-        }
+    for (const [elements, name, action] of tokenBehavior) {
+      for (el of elements) {
+        hasToken(actions, el.getAttribute(name)) && action(el);
       }
     }
   }
