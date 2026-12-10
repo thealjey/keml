@@ -50,7 +50,7 @@ export const executeRequest = (el: Element) => {
     } else if (redirect === "assign" || redirect === "replace") {
       appendFormDataToUrl(url, serializeForm(el));
       bridge.location[redirect](url);
-    } else if (url.protocol === "about:" && url.pathname === "blank/") {
+    } else if (url.protocol === "about:" && url.pathname.includes("blank")) {
       pushRenderPayload({ ownerElement: el, status: 200, responseXML: null });
     } else {
       let xhr;
