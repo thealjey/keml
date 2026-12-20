@@ -1,4 +1,3 @@
-import { isElement } from "../util/isElement.mts";
 import { type Context } from "./attrRules.mts";
 import { executeRules } from "./executeRules.mts";
 
@@ -15,14 +14,11 @@ export const traverseAttributes = (
   context?: Context,
 ) => {
   for (let i = 0, l = nodes.length, node, it, attr; i < l; ++i) {
-    if (isElement((node = nodes[i]))) {
-      it = document.createNodeIterator(node, NodeFilter.SHOW_ELEMENT);
-
-      do {
-        for (attr of node.attributes) {
-          executeRules(mask, node, attr.name, context);
-        }
-      } while ((node = it.nextNode() as Element | null));
+    it = document.createNodeIterator(nodes[i]!, NodeFilter.SHOW_ELEMENT);
+    while ((node = it.nextNode() as Element | null)) {
+      for (attr of node.attributes) {
+        executeRules(mask, node, attr.name, context);
+      }
     }
   }
 };
