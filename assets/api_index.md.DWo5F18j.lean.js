@@ -1,0 +1,1 @@
+import{at as e,bt as t,it as n,n as r}from"./chunks/framework.CgIEDOSr.js";var i=JSON.parse(`{"title":"Take \\"action\\" 😉","description":"","frontmatter":{},"headers":[],"relativePath":"api/index.md","filePath":"api/index.md"}`),a=r({name:`api/index.md`},[[`render`,function(r,i,a,o,s,c){return t(),n(`div`,null,[...i[0]||=[e("",17)]])}]]);export{i as __pageData,a as default};

@@ -1,0 +1,16 @@
+<svg height="1000" width="1000" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradient">
+      <stop offset="0%" stop-color="#e44d26" />
+      <stop offset="100%" stop-color="#f16529" />
+    </linearGradient>
+    <mask id="letters" mask-type="luminance">
+      <rect width="1000" height="1000" fill="white" />
+      <path fill="black" d="M 0 537 C 65 477 99 452 116 427 L 171 427 C 141 469 84 510 42 552 C 85 586 135 630 184 703 L 126 703 C 95 656 53 615 0 575 Z" />
+      <path fill="black" fill-rule="evenodd" d="M 272 578 C 266 661 368 683 441 653 L 448 694 C 258 749 214 634 221 541 C 238 381 486 367 467 578 Z M 273 539 C 274 448 418 424 417 539 Z" />
+      <path fill="black" d="M 519 436 C 525 429 607 405 644 442 C 656 428 744 385 769 486 L 769 703 L 724 703 L 724 487 C 704 444 672 464 664 477 L 664 596 L 621 596 L 621 488 C 613 450 570 462 562 467 L 562 702 L 519 702 Z" />
+      <path fill="black" d="M 823 295 L 951 295 L 951 620 C 958 646 957 666 1000 665 L 1000 707 C 908 716 906 645 903 629 L 903 336 L 823 336 Z" />
+    </mask>
+  </defs>
+  <rect width="1000" height="1000" rx="125" fill="url(#gradient)" mask="url(#letters)" />
+</svg>
