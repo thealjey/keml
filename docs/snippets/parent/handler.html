@@ -1,0 +1,20 @@
+<p>
+  The button is clicked, a parent div is outputting the actions, but then the
+  button itself is still handling them anyway 😅.
+</p>
+
+<div on:click="sendFromParent">
+  <div>
+    <button
+      type="button"
+      class="btn"
+      fetch="sendFromParent"
+      href="/parent/handler"
+      result="parentResult"
+    >
+      click me
+    </button>
+  </div>
+</div>
+
+<div render="parentResult"></div>

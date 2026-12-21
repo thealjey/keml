@@ -1,42 +1,74 @@
-interface RenderPayload {
-  ownerElement: Element;
-  responseXML: Document | null;
-  status: number;
-  readyState?: number;
-}
-
-interface Node {
-  cloneNode(subtree?: boolean): this;
-  getAttribute: ((qualifiedName: string) => string | null) | undefined;
-}
-
+/** Additional runtime properties attached to DOM elements. */
 interface Element {
-  isError: boolean;
-  isTimeout: boolean;
-  isIntersecting: boolean;
-  isLoading: boolean;
   timeoutId: ReturnType<typeof setTimeout> | undefined;
-  checkValidity: (() => boolean) | undefined;
-  reset: (() => void) | undefined;
+  checkValidity?: () => boolean;
+  resolverQueue?: {
+    isLoading: boolean;
+    isFailure: boolean;
+    isTimeout: boolean;
+    push(): void;
+    abort(): void;
+  };
+  reset?: () => void;
   sizeEntry: ResizeObserverEntry;
-  xhr?: RenderPayload[] | undefined;
+  observedIntersection: boolean;
+  isIntersecting: boolean;
 }
 
-interface XMLHttpRequest {
-  ownerElement: Element;
-  onloadend: ((res: { target: RenderPayload }) => any) | null;
-  onerror: ((res: { target: RenderPayload }) => any) | null;
-  ontimeout: ((res: { target: RenderPayload }) => any) | null;
-}
-
+/** Additional properties and methods exposed on the browser window. */
 interface Window {
   [key: symbol]: boolean;
+  fetchResolver: Record<string, Resolver>;
+  kemlBrowser:
+    | (Pick<typeof console, "log"> &
+        Pick<typeof location, "assign" | "replace"> &
+        Pick<typeof history, "pushState" | "replaceState"> & {
+          url: { value: URL | undefined };
+        })
+    | undefined;
+  fireNavigate(): void;
 }
 
-interface Location {
-  ownerElement: Element;
+/** Optional data available while processing an attribute rule. */
+interface AttrContext {
+  formData?: FormData;
 }
 
-interface Console {
-  ownerElement: Element;
+/** Matches an attribute name using a string, regular expression, or alternatives. */
+type Matcher = string | RegExp | Matcher[];
+
+/** Handles a particular attribute mutation or serialization operation. */
+type Handler = (el: Element, name: string, context?: AttrContext) => any;
+
+/** Listener for an SSE event, accepting either a generic event or a message event. */
+type SseEventListener = EventListener | ((event: MessageEvent) => void);
+
+/** Resolves a request and produces its response. */
+type Resolver = (req: Request) => Response | Promise<Response>;
+
+/**
+ * Defines the conditions and handlers associated with a set of attribute names.
+ *
+ * Each handler corresponds to a particular element, attribute, or node
+ * mutation, or to form-data serialization.
+ */
+interface AttrRule {
+  match?: Matcher;
+  gate?: Handler;
+  added?: Handler;
+  addedAttr?: Handler;
+  addedNode?: Handler;
+  removed?: Handler;
+  removedAttr?: Handler;
+  removedNode?: Handler;
+  changed?: Handler;
+  serialize?: Handler;
+}
+
+/** Contains the documents and status flags produced by a completed operation. */
+interface RenderPayload {
+  el: Element;
+  isFailure: boolean;
+  isTimeout: boolean;
+  docs: Document[];
 }

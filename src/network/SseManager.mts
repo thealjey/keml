@@ -1,116 +1,77 @@
-import { pushRenderPayload } from "../render/data.mts";
-import { resolveRequestDescriptor } from "./resolveRequestDescriptor.mts";
+import { sseElements } from "../data.mts";
+import { attribute } from "../util/attribute.mts";
+import { pushRenderPayload } from "../util/bind.mts";
+import { K_Request } from "./K_Request.mts";
+import { K_URL } from "./K_URL.mts";
 import { SseSource } from "./SseSource.mts";
 
 /**
- * Manages multiple SSE sources and dispatches incoming payloads to DOM elements.
+ * Manages shared SSE connections for elements subscribed to server-sent events.
  *
- * This class acts as a central registry that:
- * - Tracks DOM elements interested in SSE events
- * - Maintains SSE connections grouped by URL and credentials mode
- * - Routes incoming messages to the appropriate element payload handlers
- * - Reconciles connection state when elements change
- *
- * @remarks
- * Internally maintains a singleton instance for global SSE coordination.
+ * Groups subscriptions by URL and credentials mode, allowing elements with
+ * matching subscriptions to share connections. Reconciles the connection
+ * registry when subscriptions change and distributes incoming documents to
+ * matching elements.
  */
 export class SseManager extends Map<string, readonly [SseSource, SseSource]> {
-  private readonly elements = new Set<Element>();
-  private static _instance: SseManager;
+  declare private static _instance: SseManager;
 
-  /**
-   * Creates a new SSE manager instance.
-   *
-   * @param onPayload - Callback invoked when an SSE message is mapped to a DOM
-   *                    element payload.
-   */
-  constructor(private readonly onPayload: (payload: RenderPayload) => number) {
-    super();
-  }
-
-  /**
-   * Global singleton instance of the SSE manager.
-   *
-   * Lazily initialized using a default payload handler.
-   */
   static get instance() {
-    return (
-      SseManager._instance ??
-      (SseManager._instance = new SseManager(pushRenderPayload))
-    );
+    return SseManager._instance ?? (SseManager._instance = new SseManager());
   }
 
   /**
-   * Registers a DOM element as an SSE subscriber.
+   * Returns the event name specified by an element's `sse` attribute.
    *
-   * @param el - Element to register.
-   */
-  addElement = (el: Element) => this.elements.add(el);
-
-  /**
-   * Unregisters a DOM element from SSE subscriptions.
-   *
-   * @param el - Element to remove.
-   */
-  deleteElement = (el: Element) => this.elements.delete(el);
-
-  /**
-   * Extracts the SSE event name associated with an element.
-   *
-   * @param el - Element containing SSE configuration.
-   * @returns Event name, defaulting to `"message"` if not specified.
+   * Defaults to `message` when the attribute is absent or empty.
    */
   getEvent(el: Element) {
-    return el.getAttribute("sse") || "message";
+    return attribute(el, "sse")?.value || "message";
   }
 
   /**
-   * Handles incoming SSE messages and dispatches payloads to matching elements.
+   * Distributes an incoming document to elements subscribed to the event.
    *
-   * Matches messages based on:
-   * - Event type
-   * - Source URL
-   * - Credentials mode
-   *
-   * @param source - SSE source emitting the message.
-   * @param type - Event type of the message.
-   * @param data - Parsed message document.
+   * A subscription matches when its event name, URL, and credentials mode
+   * match those of the source.
    */
   onMessage = (source: SseSource, type: string, data: Document) => {
-    let doc;
-
-    for (const el of this.elements) {
-      const [url, , withCredentials] = resolveRequestDescriptor(el);
+    for (const el of sseElements) {
+      const url = new K_URL(el);
+      const req = new K_Request(url);
 
       this.getEvent(el) === type &&
         url.href === source.url.href &&
-        withCredentials === source.withCredentials &&
-        this.onPayload({
-          ownerElement: el,
-          responseXML: doc ? doc.cloneNode(true) : (doc = data),
-          status: 200,
+        (req.credentials === "include") === source.withCredentials &&
+        pushRenderPayload({
+          el,
+          isFailure: false,
+          isTimeout: false,
+          docs: [data],
         });
     }
   };
 
   /**
-   * Starts SSE management by reconciling active and required connections.
+   * Reconciles the shared connections with the current element subscriptions.
    *
-   * Computes which connections need to be created, updated, or removed
-   * based on the currently registered elements.
+   * Removes connections with no remaining subscribers, updates existing
+   * connections when their subscriptions change, and creates connections
+   * for newly encountered URLs.
    */
   start() {
-    const outdated = new Map<string, [Set<string>, Set<string>, URL]>();
-    const missing = new Map<string, [Set<string>, Set<string>, URL]>();
+    const outdated = new Map<string, [Set<string>, Set<string>, K_URL]>();
+    const missing = new Map<string, [Set<string>, Set<string>, K_URL]>();
     const all = new Set<string>();
 
-    for (const el of this.elements) {
-      const [url, , withCredentials] = resolveRequestDescriptor(el);
+    for (const el of sseElements) {
+      const url = new K_URL(el);
+      const req = new K_Request(url);
       const collection = this.has(url.href) ? outdated : missing;
       let entry = collection.get(url.href);
 
       entry || collection.set(url.href, (entry = [new Set(), new Set(), url]));
-      entry[+withCredentials as 0 | 1].add(this.getEvent(el));
+      entry[+req.withCredentials as 0 | 1].add(this.getEvent(el));
 
       all.add(url.href);
     }
@@ -139,7 +100,7 @@ export class SseManager extends Map<string, readonly [SseSource, SseSource]> {
   }
 
   /**
-   * Stops all SSE activity and clears all connections and subscriptions.
+   * Closes all managed connections and clears the registry.
    */
   stop = () => {
     for (const [left, right] of this.values()) {

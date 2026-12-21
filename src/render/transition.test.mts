@@ -1,97 +1,167 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { addTransition, startTransition, transitions } from "./transition.mts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-let startViewTransitionMock: ReturnType<typeof vi.fn>;
+vi.mock("../data.mts", () => ({
+  clearTransitioning: vi.fn(),
+  getTransitioning: vi.fn(),
+  setTransitioning: vi.fn(),
+}));
 
-beforeEach(() => {
-  transitions.length = 0;
+import {
+  clearTransitioning,
+  getTransitioning,
+  setTransitioning,
+} from "../data.mts";
+import { addTransition, startTransition } from "./transition.mts";
 
-  startViewTransitionMock = vi.fn((cb: () => void) => {
-    cb();
-    return {
-      finished: Promise.resolve(),
-    };
+const mockStartViewTransition = (
+  implementation: (callback: () => void) => ViewTransition,
+) => {
+  const wrapped = (callback: () => void) => {
+    const result = implementation(callback);
+    return result;
+  };
+
+  if ("startViewTransition" in document) {
+    vi.spyOn(document, "startViewTransition").mockImplementation(
+      // @ts-ignore
+      wrapped,
+    );
+  } else {
+    Object.assign(document, { startViewTransition: wrapped });
+  }
+};
+
+describe("transition", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getTransitioning).mockReturnValue(false);
   });
 
-  Object.defineProperty(document, "startViewTransition", {
-    value: startViewTransitionMock,
-    configurable: true,
-  });
-});
-
-describe("transition.mts", () => {
-  it("does not queue when element lacks transition attribute", () => {
-    const el = document.createElement("div");
-    const patcher = vi.fn();
-
-    addTransition(patcher, el, []);
-
-    expect(transitions.length).toBe(0);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (!("startViewTransition" in Document.prototype)) {
+      // @ts-ignore
+      delete (
+        document as Document & {
+          startViewTransition?: typeof document.startViewTransition;
+        }
+      ).startViewTransition;
+    }
   });
 
-  it("queues when element has transition attribute", () => {
-    const el = document.createElement("div");
-    el.setAttribute("transition", "");
-
-    const patcher = vi.fn();
-
-    addTransition(patcher, el, []);
-
-    expect(transitions.length).toBe(1);
-  });
-
-  it("does not start transition when queue is empty", () => {
-    const el = document.createElement("div");
-    const patcher = vi.fn();
-
-    addTransition(patcher, el, []);
-
-    startTransition();
-
-    expect(startViewTransitionMock).not.toHaveBeenCalled();
-  });
-
-  it("starts transition and executes queued patchers", () => {
+  it("does not add a transition when View Transitions are unsupported", () => {
     const el = document.createElement("div");
     el.setAttribute("transition", "");
 
-    const patcher = vi.fn();
-
-    addTransition(patcher, el, []);
-
-    startTransition();
-
-    expect(startViewTransitionMock).toHaveBeenCalledTimes(1);
-    expect(patcher).toHaveBeenCalledTimes(1);
-    expect(patcher).toHaveBeenCalledWith(el, []);
+    expect(addTransition(vi.fn(), el, [])).toBe(false);
   });
 
-  it("clears queue after transition", () => {
+  it("does not add a transition without the transition attribute", () => {
     const el = document.createElement("div");
-    el.setAttribute("transition", "");
 
-    const patcher = vi.fn();
-
-    addTransition(patcher, el, []);
-
-    startTransition();
-
-    expect(transitions.length).toBe(0);
+    expect(addTransition(vi.fn(), el, [])).toBe(false);
   });
 
-  it("skips when startViewTransition is missing", () => {
-    delete (document as any).startViewTransition;
+  it("adds a transition when supported and enabled", () => {
+    mockStartViewTransition(
+      () => ({ finished: Promise.resolve() }) as ViewTransition,
+    );
 
     const el = document.createElement("div");
     el.setAttribute("transition", "");
 
-    const patcher = vi.fn();
+    expect(addTransition(vi.fn(), el, [])).toBe(1);
+  });
 
-    addTransition(patcher, el, []);
+  it("does nothing when no transitions are queued", () => {
+    mockStartViewTransition(callback => {
+      callback();
+      return { finished: Promise.resolve() } as ViewTransition;
+    });
 
     startTransition();
 
-    expect(transitions.length).toBe(0);
-    expect(startViewTransitionMock).not.toHaveBeenCalled();
+    const start = vi.spyOn(document, "startViewTransition");
+    startTransition();
+
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while another transition is active", () => {
+    const start = vi.fn();
+    mockStartViewTransition(start as never);
+    vi.mocked(getTransitioning).mockReturnValue(true);
+
+    const el = document.createElement("div");
+    el.setAttribute("transition", "");
+    addTransition(vi.fn(), el, []);
+
+    startTransition();
+
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("runs queued patches in insertion order", () => {
+    const calls: number[] = [];
+    mockStartViewTransition(callback => {
+      callback();
+      return { finished: Promise.resolve() } as ViewTransition;
+    });
+
+    const first = document.createElement("div");
+    const second = document.createElement("span");
+    first.setAttribute("transition", "");
+    second.setAttribute("transition", "");
+
+    addTransition(() => calls.push(1), first, []);
+    addTransition(() => calls.push(2), second, []);
+
+    startTransition();
+
+    expect(setTransitioning).toHaveBeenCalledOnce();
+    expect(calls).toEqual([1, 2]);
+  });
+
+  it("clears transitioning after the transition finishes", async () => {
+    let finish!: () => void;
+    const finished = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+
+    mockStartViewTransition(callback => {
+      callback();
+      return { finished } as ViewTransition;
+    });
+
+    const el = document.createElement("div");
+    el.setAttribute("transition", "");
+    addTransition(vi.fn(), el, []);
+
+    startTransition();
+    finish();
+
+    await finished;
+    await vi.waitFor(() => {
+      expect(clearTransitioning).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("clears transitioning when the transition is rejected", async () => {
+    mockStartViewTransition(callback => {
+      callback();
+      return {
+        finished: Promise.reject(new Error("transition failed")),
+      } as ViewTransition;
+    });
+
+    const el = document.createElement("div");
+    el.setAttribute("transition", "");
+    addTransition(vi.fn(), el, []);
+
+    startTransition();
+
+    await vi.waitFor(() => {
+      expect(clearTransitioning).toHaveBeenCalledOnce();
+    });
   });
 });

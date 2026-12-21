@@ -1,0 +1,27 @@
+<button
+  class="btn mr3"
+  on:click="sendTimeout"
+  fetch="sendTimeout"
+  src="/state/delay"
+  timeout="1000"
+  if:timeout="ranOutOfTime"
+  if:failure="timeoutFailure"
+>
+  send
+</button>
+
+<small
+  if="ranOutOfTime"
+  class="dn"
+  x-class="VPBadge danger"
+>
+  Server took too long to respond.
+</small>
+
+<small
+  if="timeoutFailure"
+  class="dn"
+  x-class="VPBadge danger"
+>
+  Something went wrong, might have been a timeout.
+</small>

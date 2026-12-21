@@ -1,0 +1,34 @@
+<p>Only one of the two badges can be seen at any given time.</p>
+
+<button
+  class="btn mr3"
+  on:click="sendIfFailure"
+  fetch="sendIfFailure"
+  href="/state/failure"
+  name="switch"
+  value="success"
+  result="ifFailureResult"
+  render="ifFailureResult"
+  position="replaceWith"
+  if:failure="isFailure"
+>
+  get failure
+</button>
+
+<small
+  if="isFailure"
+  class="dn"
+  x-class="VPBadge danger"
+  x-title="Oh, no!"
+  x-style="transform: rotateZ(180deg)"
+>
+  Failure
+</small>
+
+<small
+  if="isFailure"
+  class="VPBadge tip"
+  x-class="dn"
+>
+  No failures
+</small>

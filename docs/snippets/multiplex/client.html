@@ -1,0 +1,43 @@
+<p>Select the mode you want and then click the send button several times.</p>
+
+<!-- Some of this "ref:" stuff may look confusing
+if you're reading in order.
+Just know that this select sets the "multiplex" attribute
+of the form and empties out the list. -->
+<select
+  class="input"
+  ref:value="multiplex"
+  on:input="loadDelayedList"
+  on:discover="loadDelayedList"
+  fetch="loadDelayedList"
+  src="javascript:loadDelayedList"
+  result="delayedList"
+>
+  <option selected>parallel</option>
+  <option>replace</option>
+  <option>ignore</option>
+  <option>queue</option>
+</select>
+
+<form
+  method="post"
+  fetch="queueResponse"
+  on:submit="queueResponse"
+  link:multiplex="multiplex"
+  result="delayedResponse"
+  action="/multiplex/log"
+  if:loading="loadingMultiplex"
+>
+  <button
+    type="submit"
+    class="btn mt2"
+  >
+    send
+  </button>
+  <div
+    if="loadingMultiplex"
+    x-class="spinner mt3 ml2 dib v-btm"
+  ></div>
+</form>
+
+<div render="delayedList"></div>

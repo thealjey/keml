@@ -1,0 +1,17 @@
+<p>This endpoint takes 2 seconds to respond.</p>
+
+<button
+  type="button"
+  class="btn"
+  on:click="sendIfLoading"
+  fetch="sendIfLoading"
+  href="/state/delay"
+  if:loading="isLoading"
+>
+  click me
+</button>
+
+<div
+  if="isLoading"
+  x-class="spinner mt3"
+></div>

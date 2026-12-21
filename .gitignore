@@ -1,6 +1,5 @@
-__pycache__
-database.db
-site
 coverage
 node_modules
-docs/assets/keml.js
+docs/public/keml.js
+docs/.vitepress/cache
+docs/.vitepress/dist

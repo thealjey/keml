@@ -1,0 +1,14 @@
+<p>The request is only sent when you stop typing for two seconds.</p>
+
+<input
+  name="message"
+  autocomplete="off"
+  class="input"
+  on:input="submitExpensive"
+  fetch="submitExpensive"
+  debounce="2000"
+  src="/expensive/work"
+  result="expensiveResult"
+/>
+
+<div render="expensiveResult"></div>

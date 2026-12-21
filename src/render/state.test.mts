@@ -1,101 +1,119 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-/* ---------------- mocks ---------------- */
-
-vi.mock("../util/attrNameEquals.mts", () => ({
-  attrNameEquals: vi.fn(function (this: string, attr: Attr) {
-    return attr.name === this;
-  }),
-}));
-
-vi.mock("./writeAttribute.mts", () => ({
-  writeAttribute: vi.fn(),
-}));
-
-/* ---------------- imports ---------------- */
-
+import { describe, expect, it } from "vitest";
 import { disableState, enableState } from "./state.mts";
-import { writeAttribute } from "./writeAttribute.mts";
 
-/* ---------------- setup ---------------- */
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
-/* ---------------- tests ---------------- */
-
-describe("state system", () => {
-  it("enableState applies x-* without base attribute", () => {
+describe("state", () => {
+  it("exchanges existing attribute values and restores them", () => {
     const el = document.createElement("div");
-    el.setAttribute("x-a", "1");
+    el.setAttribute("x-value", "x");
+    el.setAttribute("value", "normal");
 
     enableState(el);
 
-    expect(writeAttribute).toHaveBeenCalled();
-    expect(el.getAttribute("state")).toBeDefined();
-  });
-
-  it("enableState applies x-* with base attribute present", () => {
-    const el = document.createElement("div");
-    el.setAttribute("x-a", "1");
-    el.setAttribute("a", "base");
-
-    enableState(el);
-
-    expect(writeAttribute).toHaveBeenCalled();
-  });
-
-  it("enableState does nothing if state already exists", () => {
-    const el = document.createElement("div");
-    el.setAttribute("state", "");
-
-    enableState(el);
-
-    expect(writeAttribute).not.toHaveBeenCalled();
-  });
-
-  it("disableState runs applyState when state exists", () => {
-    const el = document.createElement("div");
-    el.setAttribute("state", "");
+    expect(el.getAttribute("x-value")).toBe("normal");
+    expect(el.getAttribute("value")).toBe("x");
 
     disableState(el);
 
-    expect(writeAttribute).toHaveBeenCalled();
+    expect(el.getAttribute("x-value")).toBe("x");
+    expect(el.getAttribute("value")).toBe("normal");
   });
 
-  it("disableState does nothing when state missing", () => {
+  it("restores a missing counterpart", () => {
     const el = document.createElement("div");
+    el.setAttribute("x-value", "x");
+
+    enableState(el);
+
+    expect(el.hasAttribute("x-value")).toBe(false);
+    expect(el.getAttribute("value")).toBe("x");
 
     disableState(el);
 
-    expect(writeAttribute).not.toHaveBeenCalled();
+    expect(el.getAttribute("x-value")).toBe("x");
+    expect(el.hasAttribute("value")).toBe(false);
   });
 
-  it("d-* triggers base cleanup path", () => {
+  it("switches multiple independent attribute pairs", () => {
     const el = document.createElement("div");
-    el.setAttribute("d-a", "1");
-    el.setAttribute("a", "base");
+    el.setAttribute("x-first", "x1");
+    el.setAttribute("first", "v1");
+    el.setAttribute("x-second", "x2");
+    el.setAttribute("second", "v2");
 
     enableState(el);
 
-    expect(writeAttribute).toHaveBeenCalled();
+    expect(el.getAttribute("x-first")).toBe("v1");
+    expect(el.getAttribute("first")).toBe("x1");
+    expect(el.getAttribute("x-second")).toBe("v2");
+    expect(el.getAttribute("second")).toBe("x2");
+
+    disableState(el);
+
+    expect(el.getAttribute("x-first")).toBe("x1");
+    expect(el.getAttribute("first")).toBe("v1");
+    expect(el.getAttribute("x-second")).toBe("x2");
+    expect(el.getAttribute("second")).toBe("v2");
   });
 
-  it("d-* branch when baseAttr is falsy", () => {
+  it("does not switch attributes when enabled repeatedly", () => {
     const el = document.createElement("div");
-    el.setAttribute("d-a", "1");
+    el.setAttribute("x-value", "x");
+    el.setAttribute("value", "normal");
+
+    enableState(el);
+    enableState(el);
+
+    expect(el.getAttribute("x-value")).toBe("normal");
+    expect(el.getAttribute("value")).toBe("x");
+  });
+
+  it("does not change attributes when disabled repeatedly", () => {
+    const el = document.createElement("div");
+    el.setAttribute("x-value", "x");
+    el.setAttribute("value", "normal");
+
+    enableState(el);
+    disableState(el);
+    disableState(el);
+
+    expect(el.getAttribute("x-value")).toBe("x");
+    expect(el.getAttribute("value")).toBe("normal");
+  });
+
+  it("leaves unrelated attributes unchanged", () => {
+    const el = document.createElement("div");
+    el.setAttribute("x-value", "x");
+    el.setAttribute("value", "normal");
+    el.setAttribute("class", "example");
+
+    enableState(el);
+    disableState(el);
+
+    expect(el.getAttribute("class")).toBe("example");
+  });
+
+  it("does nothing when disabling an already disabled element", () => {
+    const el = document.createElement("div");
+    el.setAttribute("x-value", "x");
+
+    disableState(el);
+
+    expect(el.getAttribute("x-value")).toBe("x");
+    expect(el.hasAttribute("state")).toBe(false);
+  });
+
+  it("removes a deletion marker without creating an x- attribute", () => {
+    const el = document.createElement("div");
+    el.setAttribute("d-value", "");
 
     enableState(el);
 
-    expect(writeAttribute).toHaveBeenCalled();
+    expect(el.hasAttribute("d-value")).toBe(false);
+    expect(el.hasAttribute("x-value")).toBe(false);
 
-    const calls = (writeAttribute as any).mock.calls;
+    disableState(el);
 
-    const hasRemoveLikeCall = calls.some((c: any[]) => {
-      return c[1] === "d-a" || c[0] === el;
-    });
-
-    expect(hasRemoveLikeCall).toBe(true);
+    expect(el.hasAttribute("d-value")).toBe(false);
+    expect(el.hasAttribute("x-value")).toBe(false);
   });
 });

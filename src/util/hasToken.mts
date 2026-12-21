@@ -1,12 +1,11 @@
 /**
- * Checks whether a whitespace-separated token list contains a given token.
+ * Checks whether a whitespace-separated token is present in a string.
  *
- * Performs a strict token match against a space-delimited string, avoiding
- * partial substring matches by checking boundaries explicitly.
+ * Returns a truthy value when the entire string matches the token or the token
+ * appears as a distinct whitespace-delimited entry. Partial matches do not
+ * count.
  *
- * @param haystack - The space-separated token string to search within.
- * @param needle - The token to search for.
- * @returns truthy if the token is present, otherwise falsy.
+ * Returns a falsy value when either argument is nullish or empty.
  */
 export const hasToken = (
   haystack: string | null | undefined,

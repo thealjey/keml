@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { notNil } from "./notNil.mts";
 
 describe("notNil", () => {
-  it("null", () => {
-    expect(notNil(null)).toBeFalsy();
+  it("returns false for null", () => {
+    expect(notNil(null)).toBe(false);
   });
 
-  it("undefined", () => {
-    expect(notNil(undefined)).toBeFalsy();
+  it("returns false for undefined", () => {
+    expect(notNil(undefined)).toBe(false);
   });
 
-  it("anything else", () => {
-    expect(notNil(42)).toBeTruthy();
+  it("returns true for non-nullish values", () => {
+    expect(notNil(0)).toBe(true);
   });
 });

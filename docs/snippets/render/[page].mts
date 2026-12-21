@@ -1,0 +1,53 @@
+const pages: Record<string, string> = {
+  a: '<div class="h-100 bg-purple"></div>',
+  b: '<div class="h-100 bg-navy"></div>',
+  c: '<div class="h-100 bg-blue"></div>',
+};
+
+export default ({ headers, url }: Request) =>
+  new Response(
+    headers.get("X-Requested-With") === "XMLHttpRequest" ?
+      (pages[parseParam(url)] ?? "404")
+    : `<p>
+  This example uses
+  <a href="https://animate.style/" target="_blank">Animate.css</a>
+  for the transition animations.
+</p>
+
+<a
+  href="../a"
+  on:click="transitionA"
+  navigate="transitionA"
+  navigate-method="pushState"
+>
+  Page A
+</a> | <a
+  href="../b"
+  on:click="transitionB"
+  navigate="transitionB"
+  navigate-method="pushState"
+>
+  Page B
+</a> | <a
+  href="../c"
+  on:click="transitionC"
+  navigate="transitionC"
+  navigate-method="pushState"
+>
+  Page C
+</a>
+
+<div
+  class="h5 mt3 transition-example"
+  on:navigate="showTransitionPage"
+  fetch="showTransitionPage"
+  result="transitionResult"
+  render="transitionResult"
+  transition
+>
+  ${pages[parseParam(url)] ?? "404"}
+</div>
+`,
+  );
+
+const parseParam = (url: string) => /\/([^\/]+)\/$/.exec(url)?.[1] ?? "";

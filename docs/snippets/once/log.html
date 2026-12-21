@@ -1,0 +1,18 @@
+<p>You can only add a single entry to the log.</p>
+
+<button
+  type="button"
+  class="btn"
+  on:click="sendOnce"
+  fetch="sendOnce"
+  href="/once/log"
+  once
+  result="onceResult"
+>
+  Append Log
+</button>
+
+<ul
+  render="onceResult"
+  position="append"
+></ul>

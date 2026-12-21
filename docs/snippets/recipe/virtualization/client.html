@@ -1,0 +1,14 @@
+<p>
+  The point is not the grid, but the fact that it is a completely normal
+  <code>div</code> element, with no grid libraries or any kind of special
+  rendering needed.
+</p>
+
+<div
+  class="h5 overflow-y-auto"
+  on:discover="loadGridBranches"
+  fetch="loadGridBranches"
+  src="/recipe/virtualization/branches"
+  result="gridBranches"
+  render="gridBranches"
+></div>

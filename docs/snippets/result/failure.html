@@ -1,0 +1,27 @@
+<p>
+  If you see the failure message shown twice, the first request has necessarily
+  failed. Whereas the second, because of result, could've gone either way.
+</p>
+
+<button
+  type="button"
+  class="btn"
+  on:click="sendResultFailureOne"
+  fetch="sendResultFailureOne"
+  href="/result/failure"
+  failure="resultFailureOne"
+  on:failure="sendResultFailureTwo"
+>
+  Send
+</button>
+
+<input
+  type="hidden"
+  fetch="sendResultFailureTwo"
+  href="/result/failure"
+  result="resultFailureTwo"
+/>
+
+<div render="resultFailureOne"></div>
+
+<div render="resultFailureTwo"></div>

@@ -1,683 +1,362 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../event/data.e.mts", () => ({
-  navigateElements: new Set(),
-  onElements: new Set(),
-  resetElements: new Set(),
-  scrollElements: new Set(),
-  clearTimeoutElements: new Set(),
-}));
-
-const onEvent = () => {};
-
-vi.mock("./data.mts", () => ({ getEventListener: () => onEvent }));
-
-vi.mock("../event/concealObserver.mts", () => ({
-  concealObserver: { observe: vi.fn(), unobserve: vi.fn() },
-}));
-
-vi.mock("../event/revealObserver.mts", () => ({
-  revealObserver: { observe: vi.fn(), unobserve: vi.fn() },
-}));
-
-vi.mock("../event/intersectsObserver.mts", () => ({
-  intersectsObserver: { observe: vi.fn(), unobserve: vi.fn() },
+vi.mock("../event/intersectionObserver.mts", () => ({
+  intersectionObserver: { observe: vi.fn(), unobserve: vi.fn() },
 }));
 
 vi.mock("../event/resizeObserver.mts", () => ({
   resizeObserver: { observe: vi.fn(), unobserve: vi.fn() },
 }));
 
-vi.mock("../network/resolveRequestDescriptor.mts", () => ({
-  methodAttrs: [],
-}));
-
-vi.mock("../network/SseManager.mts", () => ({
-  SseManager: {
-    instance: {
-      addElement: vi.fn(),
-      deleteElement: vi.fn(),
-      start: vi.fn(),
-    },
-  },
-}));
-
-vi.mock("../render/data.mts", () => ({
-  ifColonElements: new Set(),
-  ifElements: new Set(),
-  refElements: new Set(),
-  linkElements: new Set(),
-  markStateDirty: vi.fn(),
-  renderElements: new Set(),
-  setFocusElement: vi.fn(),
-  pushDiscoverableElement: vi.fn(),
-  pushAttrEventStack: vi.fn(),
-  markRefDirty: vi.fn(),
-  setNeedsSse: vi.fn(),
-}));
-
-import { concealObserver } from "../event/concealObserver.mts";
 import {
-  clearTimeoutElements,
-  navigateElements,
-  onElements,
-  resetElements,
-  scrollElements,
-} from "../event/data.e.mts";
-import { intersectsObserver } from "../event/intersectsObserver.mts";
+  attrEventQueue,
+  clearNeedsSse,
+  clearRefDirty,
+  clearStateDirty,
+  discoverQueue,
+  getNeedsSse,
+  isRefDirty,
+  isStateDirty,
+  setOnEvent,
+} from "../data.mts";
+import { intersectionObserver } from "../event/intersectionObserver.mts";
 import { resizeObserver } from "../event/resizeObserver.mts";
-import { revealObserver } from "../event/revealObserver.mts";
-import { SseManager } from "../network/SseManager.mts";
-import {
-  ifColonElements,
-  ifElements,
-  linkElements,
-  markRefDirty,
-  markStateDirty,
-  pushAttrEventStack,
-  refElements,
-  renderElements,
-  setFocusElement,
-} from "../render/data.mts";
-import { attrRules, matchesName, presentAttrGate } from "./attrRules.mts";
-import { getEventListener } from "./data.mts";
+import { attrRules } from "./attrRules.mts";
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+const sizeRule = attrRules[0]!;
+const intersectRule = attrRules[1]!;
+const fetchRemovalRule = attrRules[6]!;
+const stateDirtyRule = attrRules[8]!;
+const observeIntersectionRule = attrRules[11]!;
+const unobserveIntersectionRule = attrRules[12]!;
+const refDirtyRule = attrRules[15]!;
+const onEventRule = attrRules[17]!;
+const onAttrRule = attrRules[18]!;
+const discoverRule = attrRules[19]!;
+const observeResizeRule = attrRules[23]!;
+const unobserveResizeRule = attrRules[24]!;
+const namedRefRule = attrRules[25]!;
+const sseDirtyRule = attrRules[30]!;
+const methodSseRule = attrRules[31]!;
+const valueRule = attrRules[32]!;
 
 describe("attrRules", () => {
-  it("autofocus rule calls setFocusElement", () => {
-    const rule = attrRules.find(r => r.match === "autofocus")!;
-    const el = document.createElement("div");
-
-    rule.added?.(el, "autofocus");
-
-    expect(setFocusElement).toHaveBeenCalledWith(el, "autofocus");
+  beforeEach(() => {
+    clearNeedsSse();
+    clearRefDirty();
+    clearStateDirty();
+    attrEventQueue.length = 0;
+    discoverQueue.length = 0;
+    vi.clearAllMocks();
   });
 
-  it("if rule adds and removes elements", () => {
-    const rule = attrRules.find(r => r.match === "if" && r.added)!;
+  describe("intersection state", () => {
+    it("initializes sizeEntry when it is missing", () => {
+      const el = document.createElement("div");
+      const contentRect = el.getBoundingClientRect();
+      const gate = sizeRule.gate!;
 
-    const el = document.createElement("div");
+      expect(gate(el, "ref:height")).toBe(true);
+      expect(
+        gate({ ...el, sizeEntry: {} } as any as Element, "ref:height"),
+      ).toBe(false);
 
-    rule.added?.(el, "if");
-    expect(ifElements.has(el)).toBe(true);
+      sizeRule.added!(el, "ref:height");
 
-    rule.removed?.(el, "if");
-    expect(ifElements.has(el)).toBe(false);
+      expect(el.sizeEntry).toEqual({
+        borderBoxSize: [
+          { blockSize: contentRect.height, inlineSize: contentRect.width },
+        ],
+        contentBoxSize: [
+          { blockSize: contentRect.height, inlineSize: contentRect.width },
+        ],
+        devicePixelContentBoxSize: [
+          { blockSize: contentRect.height, inlineSize: contentRect.width },
+        ],
+        contentRect,
+        target: el,
+      });
+    });
+
+    it("initializes intersection state when it is missing", () => {
+      const el = document.createElement("div");
+      el.sizeEntry = {
+        contentRect: { top: 1, right: 1, bottom: 1, left: 1 },
+      } as ResizeObserverEntry;
+
+      expect(intersectRule.gate!(el, "if:intersects")).toBe(true);
+      intersectRule.added!(el, "if:intersects");
+      expect(el.isIntersecting).toBe(true);
+
+      el.isIntersecting = false;
+      expect(intersectRule.gate!(el, "if:intersects")).toBe(false);
+    });
+
+    it.each([
+      [{ top: 1, right: 1, bottom: 0, left: 1 }, false],
+      [{ top: 1, right: 0, bottom: 1, left: 1 }, false],
+      [{ top: 1, right: 1, bottom: 1, left: innerWidth }, false],
+      [{ top: innerHeight, right: 1, bottom: 1, left: 1 }, false],
+    ])("detects an element outside the viewport", (rect, expected) => {
+      const el = document.createElement("div");
+      el.sizeEntry = { contentRect: rect } as ResizeObserverEntry;
+
+      intersectRule.added!(el, "if:intersects");
+
+      expect(el.isIntersecting).toBe(expected);
+    });
   });
 
-  it("clear-timeout rule adds and removes elements", () => {
-    const rule = attrRules.find(r => r.match === "clear-timeout" && r.added)!;
+  it("aborts a resolver queue when fetch is removed", () => {
+    const abort = vi.fn();
 
-    const el = document.createElement("div");
+    fetchRemovalRule.removed!(
+      { resolverQueue: { abort } } as unknown as Element,
+      "fetch",
+    );
 
-    rule.added?.(el, "clear-timeout");
-    expect(clearTimeoutElements.has(el)).toBe(true);
-
-    rule.removed?.(el, "clear-timeout");
-    expect(clearTimeoutElements.has(el)).toBe(false);
+    expect(abort).toHaveBeenCalledOnce();
   });
 
-  it("if rule triggers markStateDirty", () => {
-    const rule = attrRules.find(
-      r => Array.isArray(r.match) && r.match.includes("if"),
-    )!;
-    const el = document.createElement("div");
-
-    rule.changed?.(el, "if");
-
-    expect(markStateDirty).toHaveBeenCalled();
+  it("does nothing when fetch is removed without a resolver queue", () => {
+    expect(() =>
+      fetchRemovalRule.removed!(document.createElement("div"), "fetch"),
+    ).not.toThrow();
   });
 
-  it("if:intersects attaches and detaches observer", () => {
-    const rule = attrRules.find(r => r.match === "if:intersects" && r.added)!;
+  it("marks state dirty when an if rule changes", () => {
+    stateDirtyRule.added!(document.createElement("div"), "if");
+    expect(isStateDirty()).toBe(true);
 
-    const el = document.createElement("div");
+    clearStateDirty();
+    stateDirtyRule.removed!(document.createElement("div"), "if");
+    expect(isStateDirty()).toBe(true);
 
-    rule.added?.(el, "if:intersects");
-    expect(intersectsObserver.observe).toHaveBeenCalledWith(el);
-
-    rule.removed?.(el, "if:intersects");
-    expect(intersectsObserver.unobserve).toHaveBeenCalledWith(el);
+    clearStateDirty();
+    stateDirtyRule.changed!(document.createElement("div"), "if");
+    expect(isStateDirty()).toBe(true);
   });
 
-  it("sse rule registers element", () => {
-    const rule = attrRules.find(r => r.match === "sse")!;
-    const el = document.createElement("div");
+  describe("intersection observer", () => {
+    it("observes intersection-related attributes", () => {
+      const el = document.createElement("div");
 
-    rule.added?.(el, "sse");
+      observeIntersectionRule.added!(el, "on:reveal");
 
-    expect(SseManager.instance.addElement).toHaveBeenCalledWith(el, "sse");
+      expect(intersectionObserver.observe).toHaveBeenCalledWith(
+        el,
+        "on:reveal",
+      );
+    });
+
+    it("unobserves only when no matching attribute remains", () => {
+      const el = document.createElement("div");
+      const gate = unobserveIntersectionRule.gate!;
+
+      el.setAttribute("on:reveal", "");
+      expect(gate.call(unobserveIntersectionRule, el, "on:reveal")).toBe(false);
+
+      el.removeAttribute("on:reveal");
+      expect(gate.call(unobserveIntersectionRule, el, "on:reveal")).toBe(true);
+
+      unobserveIntersectionRule.removed!(el, "on:reveal");
+      expect(intersectionObserver.unobserve).toHaveBeenCalledWith(
+        el,
+        "on:reveal",
+      );
+    });
   });
 
-  it("gated credentials sse", () => {
-    const rule = attrRules.find(
-      r => Array.isArray(r.match) && r.match.includes("credentials"),
-    )!;
+  it("marks refs dirty when link or ref attributes change", () => {
     const el = document.createElement("div");
 
-    expect(rule.gate!(el, "credentials")).toBe(false);
-    el.setAttribute("sse", "");
-    expect(rule.gate!(el, "credentials")).toBe(true);
+    refDirtyRule.added!(el, "link:target");
+    expect(isRefDirty()).toBe(true);
+
+    clearRefDirty();
+    refDirtyRule.removed!(el, "ref:value");
+    expect(isRefDirty()).toBe(true);
+
+    clearRefDirty();
+    refDirtyRule.changed!(el, "ref:value");
+    expect(isRefDirty()).toBe(true);
   });
 
-  it("adds element for /^if:/ rule", () => {
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("if:x"),
-    )!;
+  it("registers each on:event listener only once", () => {
+    const eventName = `on:test-${Math.random().toString(36).slice(2)}`;
+    const listener = vi.fn();
     const el = document.createElement("div");
+    const addEventListener = vi.spyOn(document, "addEventListener");
 
-    rule.added!(el, "if:test");
+    setOnEvent(listener);
 
-    expect(ifColonElements.has(el)).toBe(true);
+    expect(onEventRule.gate!(el, eventName)).toBe(true);
+    onEventRule.added!(el, eventName);
+
+    expect(onEventRule.gate!(el, eventName)).toBe(false);
+
+    expect(addEventListener).toHaveBeenCalledWith(
+      eventName.slice(3),
+      listener,
+      true,
+    );
+
+    expect(
+      addEventListener.mock.calls.filter(
+        ([name]) => name === eventName.slice(3),
+      ),
+    ).toHaveLength(1);
+
+    addEventListener.mockRestore();
   });
 
-  it("removes element for /^if:/ rule", () => {
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("if:x"),
-    )!;
+  it("queues attribute events when the corresponding handler attribute exists", () => {
     const el = document.createElement("div");
 
-    // ensure it exists first
-    rule.added!(el, "if:test");
-    expect(ifColonElements.has(el)).toBe(true);
+    expect(onAttrRule.gate!(el, "value")).toBeFalsy();
 
-    rule.destroyed!(el, "if:test");
+    el.setAttribute("on:attr:value", "");
 
-    expect(ifColonElements.has(el)).toBe(false);
+    expect(onAttrRule.gate!(el, "value")).toBeTruthy();
+
+    onAttrRule.addedAttr!(el, "value");
+    onAttrRule.removedAttr!(el, "value");
+    onAttrRule.changed!(el, "value");
+
+    expect(attrEventQueue).toEqual([
+      [el, "value"],
+      [el, "value"],
+      [el, "value"],
+    ]);
   });
 
-  it("skips added when isIntersecting is already set", () => {
-    const rule = attrRules.find(r => r.match === "if:intersects" && r.gate)!;
-
+  it("queues elements with on:discover", () => {
     const el = document.createElement("div");
 
-    (el as any).isIntersecting = true;
+    discoverRule.added!(el, "on:discover");
 
-    const result = rule.gate?.(el, "if:intersects");
-
-    expect(result).toBe(false);
+    expect(discoverQueue).toEqual([el]);
   });
 
-  it("computes isIntersecting when gate allows execution", () => {
-    const rule = attrRules.find(
-      r =>
-        r.match === "if:intersects" &&
-        typeof r.gate === "function" &&
-        typeof r.added === "function",
-    )!;
+  describe("resize observer", () => {
+    it("observes ref dimensions", () => {
+      const el = document.createElement("div");
 
-    const el = document.createElement("div");
-    el.sizeEntry = {
-      contentRect: {
-        top: 10,
-        right: 10,
-        bottom: 10,
-        left: 10,
-      },
-    } as any;
+      observeResizeRule.added!(el, "ref:height");
 
-    Object.defineProperty(globalThis, "innerWidth", { value: 100 });
-    Object.defineProperty(globalThis, "innerHeight", { value: 100 });
+      expect(resizeObserver.observe).toHaveBeenCalledWith(el);
+    });
 
-    rule.added!(el, "if:intersects");
+    it("unobserves dimensions only when no matching attribute remains", () => {
+      const el = document.createElement("div");
+      const gate = unobserveResizeRule.gate!;
 
-    expect((el as any).isIntersecting).toBe(true);
+      el.setAttribute("ref:width", "");
+
+      expect(gate.call(unobserveResizeRule, el, "ref:height")).toBe(false);
+
+      el.removeAttribute("ref:width");
+
+      expect(gate.call(unobserveResizeRule, el, "ref:height")).toBe(true);
+
+      unobserveResizeRule.removed!(el, "ref:height");
+
+      expect(resizeObserver.unobserve).toHaveBeenCalledWith(el, "ref:height");
+    });
   });
 
-  it("adds element to onElements", () => {
-    const rule = attrRules.find(r => r.match === "on" && r.added)!;
-
+  it("marks refs dirty when a named ref attribute changes", () => {
     const el = document.createElement("div");
 
-    rule.added!(el, "on");
+    expect(namedRefRule.gate!(el, "value")).toBeFalsy();
 
-    expect(onElements.has(el)).toBe(true);
+    el.setAttribute("ref:value", "");
+
+    expect(namedRefRule.gate!(el, "value")).toBeTruthy();
+
+    namedRefRule.added!(el, "value");
+    expect(isRefDirty()).toBe(true);
+
+    clearRefDirty();
+    namedRefRule.removed!(el, "value");
+    expect(isRefDirty()).toBe(true);
+
+    clearRefDirty();
+    namedRefRule.changed!(el, "value");
+    expect(isRefDirty()).toBe(true);
   });
 
-  it("removes element from onElements", () => {
-    const rule = attrRules.find(r => r.match === "on" && r.removed)!;
-
+  it("marks SSE state dirty when the sse attribute changes", () => {
     const el = document.createElement("div");
 
-    rule.added!(el, "on");
-    expect(onElements.has(el)).toBe(true);
+    sseDirtyRule.added!(el, "sse");
+    expect(getNeedsSse()).toBe(true);
 
-    rule.removed!(el, "on");
+    clearNeedsSse();
+    sseDirtyRule.removed!(el, "sse");
+    expect(getNeedsSse()).toBe(true);
 
-    expect(onElements.has(el)).toBe(false);
+    clearNeedsSse();
+    sseDirtyRule.changed!(el, "sse");
+    expect(getNeedsSse()).toBe(true);
   });
 
-  it("allows execution when event not registered yet", () => {
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("on:x"),
-    )!;
-
+  it("marks SSE state dirty for method attributes only when sse is present", () => {
     const el = document.createElement("div");
+    const gate = methodSseRule.gate!;
 
-    const result = rule.gate?.(el, "on:test");
+    expect(gate(el, "post")).toBeFalsy();
 
-    expect(result).toBe(true);
-  });
-
-  it("blocks execution when event already registered", () => {
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("on:x"),
-    )!;
-
-    const el = document.createElement("div");
-
-    // simulate first registration
-    rule.added!(el, "on:test");
-
-    const result = rule.gate?.(el, "on:test");
-
-    expect(result).toBe(false);
-  });
-
-  it("registers event and adds document listener", () => {
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("on:x"),
-    )!;
-
-    const el = document.createElement("div");
-
-    const addEventSpy = vi.spyOn(document, "addEventListener");
-
-    rule.added!(el, "on:click");
-
-    expect(addEventSpy).toHaveBeenCalledWith("click", getEventListener(), true);
-  });
-
-  it("observes element on on:conceal added", () => {
-    const rule = attrRules.find(r => r.match === "on:conceal")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "on:conceal");
-
-    expect(concealObserver.observe).toHaveBeenCalledWith(el);
-  });
-
-  it("un-observes element on on:conceal removed", () => {
-    const rule = attrRules.find(r => r.match === "on:conceal")!;
-
-    const el = document.createElement("div");
-
-    rule.removed!(el, "on:conceal");
-
-    expect(concealObserver.unobserve).toHaveBeenCalledWith(el);
-  });
-
-  it("adds element to navigateElements on on:navigate added", () => {
-    const rule = attrRules.find(r => r.match === "on:navigate")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "on:navigate");
-
-    expect(navigateElements.has(el)).toBe(true);
-  });
-
-  it("removes element from navigateElements on on:navigate removed", () => {
-    const rule = attrRules.find(r => r.match === "on:navigate")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "on:navigate");
-    expect(navigateElements.has(el)).toBe(true);
-
-    rule.removed!(el, "on:navigate");
-
-    expect(navigateElements.has(el)).toBe(false);
-  });
-
-  it("observes element on on:reveal added", () => {
-    const rule = attrRules.find(r => r.match === "on:reveal")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "on:reveal");
-
-    expect(revealObserver.observe).toHaveBeenCalledWith(el);
-  });
-
-  it("un-observes element on on:reveal removed", () => {
-    const rule = attrRules.find(r => r.match === "on:reveal")!;
-
-    const el = document.createElement("div");
-
-    rule.removed!(el, "on:reveal");
-
-    expect(revealObserver.unobserve).toHaveBeenCalledWith(el);
-  });
-
-  it("adds element to renderElements on render added", () => {
-    const rule = attrRules.find(r => r.match === "render")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "render");
-
-    expect(renderElements.has(el)).toBe(true);
-  });
-
-  it("removes element from renderElements on render removed", () => {
-    const rule = attrRules.find(r => r.match === "render")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "render");
-    expect(renderElements.has(el)).toBe(true);
-
-    rule.removed!(el, "render");
-
-    expect(renderElements.has(el)).toBe(false);
-  });
-
-  it("adds element to resetElements on reset added", () => {
-    const rule = attrRules.find(r => r.match === "reset")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "reset");
-
-    expect(resetElements.has(el)).toBe(true);
-  });
-
-  it("removes element from resetElements on reset removed", () => {
-    const rule = attrRules.find(r => r.match === "reset")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "reset");
-    expect(resetElements.has(el)).toBe(true);
-
-    rule.removed!(el, "reset");
-
-    expect(resetElements.has(el)).toBe(false);
-  });
-
-  it("adds element to scrollElements on scroll added", () => {
-    const rule = attrRules.find(r => r.match === "scroll")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "scroll");
-
-    expect(scrollElements.has(el)).toBe(true);
-  });
-
-  it("removes element from scrollElements on scroll removed", () => {
-    const rule = attrRules.find(r => r.match === "scroll")!;
-
-    const el = document.createElement("div");
-
-    rule.added!(el, "scroll");
-    expect(scrollElements.has(el)).toBe(true);
-
-    rule.removed!(el, "scroll");
-
-    expect(scrollElements.has(el)).toBe(false);
-  });
-
-  it("allows execution when element has sse attribute", () => {
-    const rule = attrRules.find(
-      r => r.match && typeof r.match === "object" && r.gate,
-    )!;
-
-    const el = document.createElement("div");
     el.setAttribute("sse", "");
 
-    const result = rule.gate!(el, "credentials");
+    expect(gate(el, "post")).toBeTruthy();
+    expect(gate(el, "credentials")).toBeTruthy();
 
-    expect(result).toBe(true);
+    methodSseRule.added!(el, "post");
+    expect(getNeedsSse()).toBe(true);
+
+    clearNeedsSse();
+    methodSseRule.removed!(el, "credentials");
+    expect(getNeedsSse()).toBe(true);
+
+    clearNeedsSse();
+    methodSseRule.changed!(el, "post");
+    expect(getNeedsSse()).toBe(true);
   });
 
-  it("value rule gate blocks input/select/textarea elements", () => {
-    const rule = attrRules.find(r => r.match === "value")!;
+  describe("value serialization", () => {
+    it("serializes named non-form elements", () => {
+      const el = document.createElement("div");
+      el.setAttribute("name", "field");
+      el.setAttribute("value", "hello");
 
-    const input = document.createElement("input");
-    input.setAttribute("name", "x");
-    input.setAttribute("value", "1");
+      expect(valueRule.gate!(el, "value")).toBeTruthy();
 
-    const select = document.createElement("select");
-    select.setAttribute("name", "x");
-    select.setAttribute("value", "1");
+      const append = vi.fn();
+      valueRule.serialize!(el, "value", {
+        formData: { append },
+      } as unknown as AttrContext);
 
-    const textarea = document.createElement("textarea");
-    textarea.setAttribute("name", "x");
-    textarea.setAttribute("value", "1");
+      expect(append).toHaveBeenCalledWith("field", "hello");
+    });
 
-    // @ts-ignore
-    expect(rule.gate?.(input)).toBe(false);
-    // @ts-ignore
-    expect(rule.gate?.(select)).toBe(false);
-    // @ts-ignore
-    expect(rule.gate?.(textarea)).toBe(false);
-  });
+    it("does not serialize form fields or elements without a name", () => {
+      const input = document.createElement("input");
+      input.setAttribute("name", "field");
 
-  it("value rule gate blocks elements without name attribute", () => {
-    const rule = attrRules.find(r => r.match === "value")!;
+      const unnamed = document.createElement("div");
 
-    const el = document.createElement("div");
-    el.setAttribute("value", "1");
+      expect(valueRule.gate!(input, "value")).toBe(false);
+      expect(valueRule.gate!(unnamed, "value")).toBeFalsy();
+    });
 
-    // @ts-ignore
-    expect(rule.gate?.(el)).toBe(false);
-  });
+    it("does nothing when serialization has no form data context", () => {
+      const el = document.createElement("div");
 
-  it("value rule serializes name/value into FormData", () => {
-    const rule = attrRules.find(r => r.match === "value")!;
-
-    const el = document.createElement("div");
-    el.setAttribute("name", "foo");
-    el.setAttribute("value", "bar");
-
-    const formData = {
-      append: vi.fn(),
-    };
-
-    const context = { formData } as any;
-
-    rule.serialize?.(el, "value", context);
-
-    expect(formData.append).toHaveBeenCalledWith("foo", "bar");
-  });
-
-  it("value rule serialize is safe when context or data is missing", () => {
-    const rule = attrRules.find(r => r.match === "value")!;
-
-    const el = document.createElement("div");
-    el.setAttribute("name", "foo");
-    el.setAttribute("value", "bar");
-
-    expect(() => {
-      rule.serialize?.(el, "value", undefined);
-    }).not.toThrow();
-  });
-
-  it("initializes sizeEntry when missing and triggers added rule", () => {
-    const el = document.createElement("div");
-
-    el.getBoundingClientRect = vi.fn(() => ({
-      width: 10,
-      height: 20,
-      top: 0,
-      right: 10,
-      bottom: 20,
-      left: 0,
-    })) as any;
-
-    delete (el as any).sizeEntry;
-
-    const rule = attrRules.find(
-      r => Array.isArray(r.match) && r.match.includes("ref:width"),
-    )!;
-
-    rule.added?.(el, "ref:width");
-
-    expect((el as any).sizeEntry).toBeDefined();
-    expect((el as any).sizeEntry.contentRect.width).toBe(10);
-    expect((el as any).sizeEntry.contentRect.height).toBe(20);
-  });
-
-  it("enqueues attr event only when on:attr:<name> exists", () => {
-    const el = document.createElement("div");
-
-    el.setAttribute("on:attr:x", "1");
-
-    const rule = attrRules.find(
-      r => r.gate && r.addedAttr === pushAttrEventStack,
-    )!;
-
-    expect(rule.gate?.(el, "x")).toBe(true);
-    expect(rule.gate?.(el, "y")).toBe(false);
-  });
-
-  it("observes and unobserves element for ref:width and ref:height", () => {
-    const el = document.createElement("div");
-
-    const rule = attrRules.find(
-      r =>
-        Array.isArray(r.match) && r.match.includes("ref:width") && r.destroyed,
-    )!;
-
-    rule.added?.(el, "ref:width");
-    rule.destroyed?.(el, "ref:width");
-
-    expect(resizeObserver.observe).toHaveBeenCalledWith(el);
-    expect(resizeObserver.unobserve).toHaveBeenCalledWith(el);
-  });
-
-  it("does not unobserve when presentAttrGate blocks rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r =>
-        Array.isArray(r.match) &&
-        r.gate === presentAttrGate &&
-        r.match.includes("ref:width") &&
-        r.removed,
-    )!;
-
-    rule.removed?.(el, "");
-    expect(resizeObserver.unobserve).toHaveBeenCalled();
-  });
-
-  it("ref node rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("ref:") && r.destroyed,
-    )!;
-    rule.added?.(el, "");
-    expect(refElements.has(el)).toBeTruthy();
-    rule.destroyed?.(el, "");
-    expect(refElements.has(el)).toBeFalsy();
-  });
-
-  it("ref attr rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("ref:") && r.removed,
-    )!;
-    refElements.add(el);
-    rule.removed?.(el, "");
-    expect(refElements.has(el)).toBeFalsy();
-  });
-
-  it("link node rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("link:") && r.destroyed,
-    )!;
-    rule.added?.(el, "");
-    expect(linkElements.has(el)).toBeTruthy();
-    rule.destroyed?.(el, "");
-    expect(linkElements.has(el)).toBeFalsy();
-  });
-
-  it("link attr rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("link:") && r.removed,
-    )!;
-    linkElements.add(el);
-    rule.removed?.(el, "");
-    expect(linkElements.has(el)).toBeFalsy();
-  });
-
-  it("if attr rule", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(
-      r => r.match instanceof RegExp && r.match.test("if:") && r.removed,
-    )!;
-    ifColonElements.add(el);
-    rule.removed?.(el, "");
-    expect(ifColonElements.has(el)).toBeFalsy();
-  });
-
-  it("ref gate", () => {
-    const el = document.createElement("div");
-    const rule = attrRules.find(r => !r.match && r.added === markRefDirty)!;
-    el.setAttribute("ref:lol", "");
-    expect(rule.gate?.(el, "lol")).toBeTruthy();
-  });
-});
-
-describe("matchesName", () => {
-  it("matches exact strings", () => {
-    expect(matchesName.call("foo", "foo")).toBe(true);
-    expect(matchesName.call("foo", "bar")).toBe(false);
-  });
-
-  it("matches regular expressions", () => {
-    expect(matchesName.call("foobar", /^foo/)).toBe(true);
-    expect(matchesName.call("foobar", /^bar/)).toBe(false);
-  });
-
-  it("matches nested matcher arrays", () => {
-    expect(matchesName.call("foobar", ["bar", /^foo/])).toBe(true);
-
-    expect(matchesName.call("foobar", ["bar", /^baz/])).toBe(false);
-  });
-
-  it("matches deeply nested matcher arrays", () => {
-    expect(matchesName.call("foobar", ["bar", [/^baz/, [/^foo/]]])).toBe(true);
-
-    expect(matchesName.call("foobar", [[/^baz/, ["qux"]]])).toBe(false);
-  });
-
-  it("returns false for empty matcher arrays", () => {
-    expect(matchesName.call("foobar", [])).toBe(false);
-  });
-});
-
-describe("presentAttrGate", () => {
-  it("returns false when matching attribute exists", () => {
-    const el = document.createElement("div");
-    el.setAttribute("x", "1");
-
-    const rule = {
-      match: "x",
-    } as any;
-
-    const result = presentAttrGate.call(rule, el);
-
-    expect(result).toBe(false);
-  });
-
-  it("returns true when no matching attribute exists", () => {
-    const el = document.createElement("div");
-    el.setAttribute("y", "1");
-
-    const rule = {
-      match: "x",
-    } as any;
-
-    const result = presentAttrGate.call(rule, el);
-
-    expect(result).toBe(true);
+      expect(() => valueRule.serialize!(el, "value")).not.toThrow();
+      expect(() =>
+        valueRule.serialize!(el, "value", {} as AttrContext),
+      ).not.toThrow();
+    });
   });
 });

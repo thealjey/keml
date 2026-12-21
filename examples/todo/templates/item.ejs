@@ -1,0 +1,58 @@
+<li
+  class="<%= completed ? 'completed' : '' %> <%= state === 'edit' ? 'editing' : '' %>"
+  get="/<%= id %>/?state=<%= state === 'view' ? 'edit' : 'view' %>"
+  fetch="<%= state === 'view' ? 'edit' : 'view' %>-<%= id %>"
+  position="replaceWith"
+  result="todoResult-<%= id %>"
+  render="todoResult-<%= id %>"
+>
+  <div class="view">
+    <input
+      <% if (completed) { %>
+      checked
+      <% } %>
+      class="toggle"
+      name="completed"
+      fetch="toggleCompleted-<%= id %>"
+      on:change="toggleCompleted-<%= id %>"
+      on:success="updateTodos"
+      put="/<%= id %>/"
+      type="checkbox"
+    />
+    <label
+      on:dblclick="edit-<%= id %>"
+      render="rename-<%= id %>"
+      ><%= title %></label
+    >
+    <button
+      class="destroy"
+      delete="/<%= id %>/"
+      fetch="remove-<%= id %>"
+      on:click="remove-<%= id %>"
+      on:success="updateTodos"
+    ></button>
+  </div>
+  <% if (state === "edit") { %>
+  <form
+    action="/<%= id %>/"
+    class="input-container"
+    method="post"
+    fetch="rename-<%= id %>"
+    on:success="view-<%= id %>"
+    on:submit="rename-<%= id %>"
+    result="rename-<%= id %>"
+  >
+    <input
+      autofocus
+      class="edit"
+      id="edit-todo-input"
+      name="todo"
+      on:blur="rename-<%= id %>"
+      on:keyup="view-<%= id %>"
+      event:keyup="code == 'Escape'"
+      required
+      value="<%= title %>"
+    />
+  </form>
+  <% } %>
+</li>

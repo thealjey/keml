@@ -1,0 +1,15 @@
+<p>Type something in and press `Ctrl+Enter` 😊</p>
+
+<input
+  name="message"
+  autocomplete="off"
+  class="input"
+  required
+  on:keydown="submitEventModifier"
+  event:keydown="key == 'Enter' && ctrlKey"
+  fetch="submitEventModifier"
+  src="/event/modifier"
+  result="eventModifierResult"
+/>
+
+<div render="eventModifierResult"></div>

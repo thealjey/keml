@@ -1,279 +1,193 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-/* ---------------- mocks ---------------- */
-
-vi.mock("./findFirstEquivalentNode.mts", () => ({
-  findFirstEquivalentNode: vi.fn(),
-}));
-
-vi.mock("./state.mts", () => ({
-  disableState: vi.fn(),
-}));
-
-vi.mock("./writeAttribute.mts", () => ({
-  writeAttribute: vi.fn(),
-}));
-
-/* ---------------- imports ---------------- */
-
-import { findFirstEquivalentNode } from "./findFirstEquivalentNode.mts";
 import { patchers } from "./patchers.mts";
-import { disableState } from "./state.mts";
-import { writeAttribute } from "./writeAttribute.mts";
 
-/* ---------------- setup ---------------- */
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
-/* ---------------- tests ---------------- */
-
-describe("patchers (baseline)", () => {
-  it("replaceWith removes node when no nodes provided", () => {
-    const node = document.createElement("div");
-    node.remove = vi.fn();
-
-    patchers.replaceWith(node, []);
-
-    expect(node.remove).toHaveBeenCalled();
-  });
-
-  it("replaceWith inserts when nodes exist and no equivalent match", () => {
-    const left = document.createElement("div");
-    const right = document.createElement("div");
-
-    (findFirstEquivalentNode as any).mockReturnValue(null);
-
-    left.after = vi.fn();
-    left.before = vi.fn();
-
-    patchers.replaceWith(left, [right]);
-
-    expect(findFirstEquivalentNode).toHaveBeenCalled();
-  });
-
-  it("replaceWith uses equivalent node path", () => {
-    const left = document.createElement("div");
-    const right = document.createElement("div");
-
-    (findFirstEquivalentNode as any).mockReturnValue([right, 0]);
-
-    left.before = vi.fn();
-    left.after = vi.fn();
-
-    patchers.replaceWith(left, [right]);
-
-    expect(findFirstEquivalentNode).toHaveBeenCalled();
-  });
-
-  it("replaceNode same nodeName triggers attribute diff path", () => {
-    const left = document.createElement("div");
-    const right = document.createElement("div");
-
-    left.setAttribute("a", "1");
-    right.setAttribute("a", "2");
-
-    patchers.replaceWith(left, [right]);
-
-    expect(disableState).toHaveBeenCalled();
-    expect(writeAttribute).toHaveBeenCalled();
-  });
-
-  it("replaceWith uses DOM replaceWhen nodeNames differ", () => {
-    const left = document.createElement("div");
-    const right = document.createElement("span");
-
-    left.replaceWith = vi.fn();
-
-    (findFirstEquivalentNode as any).mockReturnValue(null);
-
-    patchers.replaceWith(left, [right]);
-
-    expect(left.replaceWith).toHaveBeenCalledWith(right);
-  });
-
-  it("replaceChildren removes extra children", () => {
+describe("patchers", () => {
+  it("inserts nodes after an element", () => {
     const parent = document.createElement("div");
+    const el = document.createElement("span");
+    const next = document.createElement("b");
+    parent.append(el, next);
 
-    const a = document.createElement("a");
-    const b = document.createElement("b");
-    const c = document.createElement("c");
+    const inserted = document.createTextNode("second");
+    patchers.after(el, [inserted]);
 
-    parent.appendChild(a);
-    parent.appendChild(b);
-    parent.appendChild(c);
-
-    parent.removeChild = vi.fn((node: any) => node);
-
-    patchers.replaceChildren(parent, [a]);
-
-    expect(parent.removeChild).toHaveBeenCalled();
+    expect([...parent.childNodes]).toEqual([el, inserted, next]);
   });
 
-  it("replaceNode updates nodeValue when different", () => {
-    const left = document.createTextNode("a");
-    const right = document.createTextNode("b");
-
-    patchers.replaceWith(left, [right]);
-
-    expect(left.nodeValue).toBe("b");
-  });
-
-  it("replaceNode copies attributes from right to left", () => {
-    const left = document.createElement("div");
-    const right = document.createElement("div");
-
-    left.setAttribute("a", "1");
-    right.setAttribute("b", "2");
-
-    patchers.replaceWith(left, [right]);
-
-    expect(writeAttribute).toHaveBeenCalledWith(left, "b", "2");
-  });
-
-  it("patchers.after calls DOM after with nodes", () => {
+  it("appends nodes to an element", () => {
     const el = document.createElement("div");
 
-    el.after = vi.fn();
+    patchers.append(el, [document.createElement("span")]);
 
-    const n1 = document.createElement("span");
-    const n2 = document.createElement("b");
-
-    patchers.after(el, [n1, n2]);
-
-    expect(el.after).toHaveBeenCalledWith(n1, n2);
+    expect(el.innerHTML).toBe("<span></span>");
   });
 
-  it("patchers.append calls DOM append with nodes", () => {
-    const el = document.createElement("div");
-
-    el.append = vi.fn();
-
-    const n1 = document.createElement("span");
-    const n2 = document.createElement("b");
-
-    patchers.append(el, [n1, n2]);
-
-    expect(el.append).toHaveBeenCalledWith(n1, n2);
-  });
-
-  it("patchers.before calls DOM before with nodes", () => {
-    const el = document.createElement("div");
-
-    el.before = vi.fn();
-
-    const n1 = document.createElement("span");
-    const n2 = document.createElement("b");
-
-    patchers.before(el, [n1, n2]);
-
-    expect(el.before).toHaveBeenCalledWith(n1, n2);
-  });
-
-  it("patchers.prepend calls DOM prepend with nodes", () => {
-    const el = document.createElement("div");
-
-    el.prepend = vi.fn();
-
-    const n1 = document.createElement("span");
-    const n2 = document.createElement("b");
-
-    patchers.prepend(el, [n1, n2]);
-
-    expect(el.prepend).toHaveBeenCalledWith(n1, n2);
-  });
-
-  it("replaceWith inserts nodes before when findFirstEquivalentNode returns index > 0", () => {
-    const left = document.createElement("div");
-
-    const n1 = document.createElement("a");
-    const n2 = document.createElement("b");
-    const n3 = document.createElement("c");
-
-    (findFirstEquivalentNode as any).mockReturnValue([n3, 2]);
-
-    left.before = vi.fn();
-    left.after = vi.fn();
-    left.replaceWith = vi.fn();
-
-    patchers.replaceWith(left, [n1, n2, n3]);
-
-    expect(left.before).toHaveBeenCalled();
-  });
-
-  it("replaceWith inserts nodes after when remaining nodes exist", () => {
-    const left = document.createElement("div");
-
-    const n1 = document.createElement("a");
-    const n2 = document.createElement("b");
-    const n3 = document.createElement("c");
-    const n4 = document.createElement("d");
-
-    (findFirstEquivalentNode as any).mockReturnValue([n1, 1]);
-
-    left.before = vi.fn();
-    left.after = vi.fn();
-    left.replaceWith = vi.fn();
-
-    patchers.replaceWith(left, [n1, n2, n3, n4]);
-
-    expect(left.after).toHaveBeenCalled();
-  });
-
-  it("replaceChildren uses equivalent node when pair is truthy", () => {
+  it("inserts nodes before an element", () => {
     const parent = document.createElement("div");
+    const el = document.createElement("span");
+    parent.append(el);
 
-    const existing = document.createElement("a");
-    parent.appendChild(existing);
+    patchers.before(el, [document.createTextNode("first")]);
 
-    const incoming = document.createElement("a");
-
-    (findFirstEquivalentNode as any).mockReturnValue([existing, 0]);
-
-    parent.insertBefore = vi.fn();
-
-    patchers.replaceChildren(parent, [incoming]);
-
-    expect(findFirstEquivalentNode).toHaveBeenCalled();
+    expect(parent.textContent).toBe("first");
+    expect(parent.firstChild?.nextSibling).toBe(el);
   });
 
-  it("replaceChildren reorders when pair index differs (pair[1] !== i)", () => {
-    const parent = document.createElement("div");
+  it("prepends nodes to an element", () => {
+    const el = document.createElement("div");
+    el.textContent = "last";
 
-    const a = document.createElement("a");
-    const b = document.createElement("b");
+    patchers.prepend(el, [document.createElement("span")]);
 
-    parent.appendChild(a);
-    parent.appendChild(b);
-
-    const incoming = document.createElement("b");
-
-    (findFirstEquivalentNode as any).mockReturnValue([b, 1]);
-
-    parent.insertBefore = vi.fn();
-    parent.removeChild = vi.fn(); // <- prevents Happy DOM crash
-
-    patchers.replaceChildren(parent, [incoming]);
-
-    expect(parent.insertBefore).toHaveBeenCalledWith(b, parent.childNodes[0]);
+    expect(el.innerHTML).toBe("<span></span>last");
   });
 
-  it("replaceChildren appends when no existing children", () => {
-    const parent = document.createElement("div");
+  describe("replaceWith", () => {
+    it("removes the element when no replacement nodes are provided", () => {
+      const parent = document.createElement("div");
+      const el = document.createElement("span");
+      parent.append(el);
 
-    const n1 = document.createElement("b");
-    const n2 = document.createElement("c");
+      patchers.replaceWith(el, []);
 
-    (findFirstEquivalentNode as any).mockReturnValue(null);
+      expect(parent.childNodes).toHaveLength(0);
+    });
 
-    parent.appendChild = vi.fn();
-    parent.insertBefore = vi.fn();
-    parent.removeChild = vi.fn();
+    it("replaces a node with non-equivalent nodes", () => {
+      const parent = document.createElement("div");
+      const el = document.createElement("span");
+      parent.append(el);
 
-    patchers.replaceChildren(parent, [n1, n2]);
+      const first = document.createElement("i");
+      const last = document.createElement("b");
 
-    expect(parent.appendChild).toHaveBeenCalledWith(n1);
-    expect(parent.appendChild).toHaveBeenCalledWith(n2);
+      patchers.replaceWith(el, [first, last]);
+
+      expect([...parent.childNodes]).toEqual([first, last]);
+    });
+
+    it("reuses an equivalent node at the beginning", () => {
+      const parent = document.createElement("div");
+      const el = document.createElement("p");
+      el.setAttribute("key", "same");
+      el.textContent = "old";
+      parent.append(el);
+
+      const replacement = document.createElement("p");
+      replacement.setAttribute("key", "same");
+      replacement.textContent = "new";
+
+      patchers.replaceWith(el, [replacement]);
+
+      expect(parent.firstChild).toBe(el);
+      expect(el.textContent).toBe("new");
+    });
+
+    it("reuses an equivalent node and inserts surrounding nodes", () => {
+      const parent = document.createElement("div");
+      const el = document.createElement("p");
+      el.setAttribute("key", "same");
+      el.setAttribute("obsolete", "");
+      el.setAttribute("state", "");
+      el.textContent = "old";
+      parent.append(el);
+
+      const first = document.createElement("i");
+      const replacement = document.createElement("p");
+      replacement.setAttribute("key", "same");
+      replacement.setAttribute("class", "new");
+      replacement.textContent = "updated";
+      const last = document.createElement("b");
+
+      patchers.replaceWith(el, [first, replacement, last]);
+
+      expect([...parent.childNodes]).toEqual([first, el, last]);
+      expect(el.textContent).toBe("updated");
+      expect(el.getAttribute("class")).toBe("new");
+      expect(el.hasAttribute("obsolete")).toBe(false);
+      expect(el.hasAttribute("state")).toBe(false);
+    });
+  });
+
+  describe("replaceChildren", () => {
+    it("updates equivalent text nodes", () => {
+      const el = document.createElement("div");
+      el.append(document.createTextNode("old"));
+
+      patchers.replaceChildren(el, [document.createTextNode("new")]);
+
+      expect(el.textContent).toBe("new");
+      expect(el.childNodes).toHaveLength(1);
+    });
+
+    it("preserves equivalent children in their existing positions", () => {
+      const el = document.createElement("div");
+      const first = document.createElement("p");
+      const second = document.createElement("span");
+      first.setAttribute("key", "first");
+      second.setAttribute("key", "second");
+      el.append(first, second);
+
+      const newFirst = document.createElement("p");
+      const newSecond = document.createElement("span");
+      newFirst.setAttribute("key", "first");
+      newSecond.setAttribute("key", "second");
+      newFirst.textContent = "updated";
+
+      patchers.replaceChildren(el, [newFirst, newSecond]);
+
+      expect([...el.childNodes]).toEqual([first, second]);
+      expect(first.textContent).toBe("updated");
+    });
+
+    it("moves equivalent children into the requested order", () => {
+      const el = document.createElement("div");
+      const first = document.createElement("p");
+      const second = document.createElement("span");
+      first.setAttribute("key", "first");
+      second.setAttribute("key", "second");
+      el.append(first, second);
+
+      const newSecond = document.createElement("span");
+      const newFirst = document.createElement("p");
+      newSecond.setAttribute("key", "second");
+      newFirst.setAttribute("key", "first");
+
+      patchers.replaceChildren(el, [newSecond, newFirst]);
+
+      expect([...el.childNodes]).toEqual([second, first]);
+    });
+
+    it("inserts unmatched children and removes obsolete ones", () => {
+      const el = document.createElement("div");
+      const existing = document.createElement("span");
+      el.append(existing);
+
+      const inserted = document.createElement("p");
+
+      patchers.replaceChildren(el, [inserted]);
+
+      expect([...el.childNodes]).toEqual([inserted]);
+    });
+
+    it("appends children when there are no existing children", () => {
+      const el = document.createElement("div");
+      const first = document.createElement("p");
+      const second = document.createElement("span");
+
+      patchers.replaceChildren(el, [first, second]);
+
+      expect([...el.childNodes]).toEqual([first, second]);
+    });
+
+    it("removes all children when no replacement nodes are provided", () => {
+      const el = document.createElement("div");
+      el.innerHTML = "<p></p><span></span>";
+
+      patchers.replaceChildren(el, []);
+
+      expect(el.childNodes).toHaveLength(0);
+    });
   });
 });

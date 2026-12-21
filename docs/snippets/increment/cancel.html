@@ -1,0 +1,33 @@
+<p>
+  If you click the "Cancel" button within 2 seconds after clicking "Increment",
+  no request will be sent.
+</p>
+
+<button
+  class="btn"
+  on:click="incrementCancel"
+>
+  Increment
+</button>
+
+<button
+  class="btn"
+  on:click="cancelIncrement"
+>
+  Cancel
+</button>
+
+<input
+  class="input mt3"
+  type="text"
+  readonly
+  name="count"
+  value="0"
+  fetch="incrementCancel"
+  debounce="2000"
+  src="/increment/input"
+  result="incCancelResult"
+  render="incCancelResult"
+  position="replaceWith"
+  cancel="cancelIncrement"
+/>

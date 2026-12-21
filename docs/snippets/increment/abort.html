@@ -1,0 +1,38 @@
+<p>
+  If you click the "Abort" button within 2 seconds after clicking "Increment",
+  the request will be aborted mid-flight.
+</p>
+
+<button
+  class="btn"
+  on:click="incrementAbort"
+>
+  Increment
+</button>
+
+<button
+  class="btn"
+  on:click="abortIncrement"
+>
+  Abort
+</button>
+
+<div
+  if="loadingAbort"
+  x-class="spinner mt3 ml2 dib v-btm"
+></div>
+
+<input
+  class="input mt3"
+  type="text"
+  readonly
+  name="count"
+  value="0"
+  fetch="incrementAbort"
+  src="/increment/delayed-input"
+  result="incAbortResult"
+  render="incAbortResult"
+  position="replaceWith"
+  abort="abortIncrement"
+  if:loading="loadingAbort"
+/>

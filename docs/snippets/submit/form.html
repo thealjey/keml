@@ -1,0 +1,34 @@
+<p>Enter your name and submit the form.</p>
+
+<!-- the form itself also contributes to form data -->
+<form
+  action="/submit/form"
+  method="post"
+  on:submit="submitForm"
+  fetch="submitForm"
+  result="formSubmitResult"
+  name="form"
+  value="hello"
+>
+  <label>
+    Name:
+    <!-- no KEML-specific attributes on the input -->
+    <input
+      type="text"
+      name="name"
+      autocomplete="off"
+      required
+      class="input"
+    />
+  </label>
+
+  <!-- and even a horizontal line break :D -->
+  <br
+    name="br"
+    value="KEML"
+  />
+
+  <button class="btn mt2">submit</button>
+</form>
+
+<div render="formSubmitResult"></div>

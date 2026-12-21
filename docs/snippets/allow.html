@@ -1,0 +1,25 @@
+<p>
+  This is a deliberately contrived example, but it demonstrates the difference
+  clearly.
+</p>
+<p>
+  Normally, you would use the <code>input</code>
+  event to react to changes in an input's value.
+</p>
+
+<label class="mv3 db">
+  Default behavior prevented:
+  <input
+    class="input"
+    on:keydown=""
+  />
+</label>
+
+<label>
+  Default behavior allowed:
+  <input
+    class="input"
+    on:keydown=""
+    allow:keydown
+  />
+</label>

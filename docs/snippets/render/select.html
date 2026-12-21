@@ -1,0 +1,26 @@
+<button
+  type="button"
+  class="btn"
+  on:click="sendSelect"
+  fetch="sendSelect"
+  href="/render/select"
+  result="selectResult"
+>
+  get list
+</button>
+
+<p>
+  There are
+  <span
+    render="selectResult"
+    select="//*[@id='count']/node()"
+  ></span>
+  items in the list.
+</p>
+
+<p>In the list:</p>
+
+<ol
+  render="selectResult"
+  select="//*[@id='list']/*"
+></ol>

@@ -1,0 +1,28 @@
+<p>
+  If you see the successful message shown twice, the first request has
+  necessarily succeeded. Whereas the second, because of result, could've gone
+  either way.
+</p>
+
+<button
+  type="button"
+  class="btn"
+  on:click="sendResultSuccessOne"
+  fetch="sendResultSuccessOne"
+  href="/result/success"
+  success="resultSuccessOne"
+  on:success="sendResultSuccessTwo"
+>
+  Send
+</button>
+
+<input
+  type="hidden"
+  fetch="sendResultSuccessTwo"
+  href="/result/success"
+  result="resultSuccessTwo"
+/>
+
+<div render="resultSuccessOne"></div>
+
+<div render="resultSuccessTwo"></div>

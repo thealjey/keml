@@ -1,19 +1,19 @@
-import { type Context } from "./attrRules.mts";
 import { executeRules } from "./executeRules.mts";
 
 /**
- * Executes rules for a list of nodes.
+ * Executes attribute rules for every attribute on the elements contained
+ * in the supplied nodes.
  *
- * @param mask Bitmask selecting the needed rule functionality
- * @param nodes A list of nodes
- * @param context Optional execution context passed to rules
+ * Traverses each node's descendant elements, including the node itself
+ * when it is an element, and passes the mutation mask and context to
+ * {@link executeRules}.
  */
 export const traverseAttributes = (
   mask: number,
   nodes: ArrayLike<Node>,
-  context?: Context,
+  context?: AttrContext,
 ) => {
-  for (let i = 0, l = nodes.length, node, it, attr; i < l; ++i) {
+  for (let i = 0, node, it, attr, l = nodes.length; i < l; ++i) {
     it = document.createNodeIterator(nodes[i]!, NodeFilter.SHOW_ELEMENT);
     while ((node = it.nextNode() as Element | null)) {
       for (attr of node.attributes) {

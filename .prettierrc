@@ -1,0 +1,8 @@
+{
+  "arrowParens": "avoid",
+  "experimentalTernaries": true,
+  "objectWrap": "collapse",
+  "plugins": ["prettier-plugin-ejs"],
+  "proseWrap": "always",
+  "singleAttributePerLine": true
+}

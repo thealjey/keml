@@ -1,0 +1,20 @@
+<button
+  class="btn"
+  on:click="sendTimeout"
+  fetch="sendTimeout"
+  src="/timeout/slow"
+  timeout="1000"
+  on:timeout="sendTimeoutFallback"
+  result="timeoutResult"
+>
+  send
+</button>
+
+<input
+  type="hidden"
+  fetch="sendTimeoutFallback"
+  action="javascript:timeoutFallback"
+  result="timeoutResult timeoutFallback"
+/>
+
+<p render="timeoutResult"></p>

@@ -1,189 +1,182 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/* no external mutable references at all */
-
-vi.mock("../network/scheduleRequest.mts", () => ({
-  scheduleRequest: vi.fn(),
+const mocks = vi.hoisted(() => ({
+  abortElements: new Set<Element>(),
+  cancelElements: new Set<Element>(),
+  fetchElements: new Set<Element>(),
+  navigateElements: new Set<Element>(),
+  resetElements: new Set<Element>(),
+  scrollElements: new Set<Element>(),
+  resetQueue: [] as Element[],
+  scrollQueue: [] as Element[],
+  abortQueue: vi.fn(),
+  cancelDelay: vi.fn(),
+  executeNavigate: vi.fn(),
+  scheduleFetch: vi.fn(),
 }));
 
-vi.mock("../network/bridge.e.mts", () => ({
-  bridge: { console: { log: vi.fn() } },
+vi.mock("../data.mts", async importOriginal => ({
+  ...(await importOriginal<typeof import("../data.mts")>()),
+  abortElements: mocks.abortElements,
+  cancelElements: mocks.cancelElements,
+  fetchElements: mocks.fetchElements,
+  navigateElements: mocks.navigateElements,
+  resetElements: mocks.resetElements,
+  scrollElements: mocks.scrollElements,
+  resetQueue: mocks.resetQueue,
+  scrollQueue: mocks.scrollQueue,
 }));
 
-vi.mock("../render/data.mts", () => ({
-  pushResettableElement: vi.fn(),
-  pushScrollableElement: vi.fn(),
+vi.mock("../network/abortQueue.mts", () => ({ abortQueue: mocks.abortQueue }));
+
+vi.mock("../network/cancelDelay.mts", () => ({
+  cancelDelay: mocks.cancelDelay,
 }));
 
-vi.mock("../util/hasToken.mts", () => ({
-  hasToken: vi.fn(() => true),
+vi.mock("../network/executeNavigate.mts", () => ({
+  executeNavigate: mocks.executeNavigate,
 }));
 
-vi.mock("../util/config.mts", () => ({
-  matchObject: vi.fn(() => false),
+vi.mock("../network/scheduleFetch.mts", () => ({
+  scheduleFetch: mocks.scheduleFetch,
 }));
 
-vi.mock("./data.e.mts", () => {
-  const el = document.createElement("button");
-  el.setAttribute("on", "token");
-
-  return {
-    onElements: new Set([el]),
-    resetElements: new Set([el]),
-    scrollElements: new Set([el]),
-    clearTimeoutElements: new Set([el]),
-  };
-});
-
-import { bridge } from "../network/bridge.e.mts";
-import { scheduleRequest } from "../network/scheduleRequest.mts";
-import {
-  pushResettableElement,
-  pushScrollableElement,
-} from "../render/data.mts";
-import { matchObject } from "../util/config.mts";
 import { onEvent } from "./onEvent.mts";
 
-/* helper */
-const makeEvent = () => {
-  const target = document.createElement("button");
-  target.setAttribute("on:click", "token");
+const element = (attributes: Record<string, string> = {}) => {
+  const el = document.createElement("div");
 
-  const event = new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-  });
+  for (const [name, value] of Object.entries(attributes)) {
+    el.setAttribute(name, value);
+  }
 
-  Object.defineProperty(event, "target", {
-    value: target,
-  });
+  return el;
+};
 
-  return { event, target };
+const fire = (
+  target: EventTarget | null,
+  type = "click",
+  preventDefault = vi.fn(),
+) => {
+  onEvent({ target, type, preventDefault } as unknown as Event);
+  return preventDefault;
 };
 
 describe("onEvent", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    for (const set of [
+      mocks.abortElements,
+      mocks.cancelElements,
+      mocks.fetchElements,
+      mocks.navigateElements,
+      mocks.resetElements,
+      mocks.scrollElements,
+    ]) {
+      set.clear();
+    }
+
+    mocks.resetQueue.length = 0;
+    mocks.scrollQueue.length = 0;
+
+    mocks.abortQueue.mockClear();
+    mocks.cancelDelay.mockClear();
+    mocks.executeNavigate.mockClear();
+    mocks.scheduleFetch.mockClear();
   });
 
-  it("executes full pipeline", () => {
-    const { event } = makeEvent();
-
-    onEvent(event as any);
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(scheduleRequest).toHaveBeenCalled();
-    expect(pushResettableElement).toHaveBeenCalled();
-    expect(pushScrollableElement).toHaveBeenCalled();
+  it("does nothing when no ancestor declares the event action", () => {
+    expect(fire(element())).not.toHaveBeenCalled();
   });
 
-  it("does nothing when target is not Element", () => {
-    const event = {
-      target: {},
-      type: "click",
-      preventDefault: vi.fn(),
-    };
+  it("finds the nearest ancestor declaring the event action", () => {
+    const parent = element({ "on:click": "fetch" });
+    const child = element();
+    parent.append(child);
 
-    onEvent(event as any);
+    const action = element({ fetch: "fetch" });
+    mocks.fetchElements.add(action);
 
-    expect(scheduleRequest).not.toHaveBeenCalled();
+    fire(child);
+
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(action);
   });
 
-  it("uses on:click on parent element", () => {
-    const parent = document.createElement("div");
-    parent.setAttribute("on:click", "token");
+  it("stops when the event modifier does not match", () => {
+    const el = element({
+      "on:click": "fetch",
+      "event:click": 'type === "submit"',
+    });
+    const action = element({ fetch: "fetch" });
+    mocks.fetchElements.add(action);
 
-    const child = document.createElement("button");
-    parent.appendChild(child);
+    const preventDefault = fire(el);
 
-    const event = new MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(mocks.scheduleFetch).not.toHaveBeenCalled();
+  });
+
+  it("prevents the default action when allow is absent", () => {
+    const preventDefault = fire(element({ "on:click": "fetch" }));
+
+    expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it("allows the default action when allow is present", () => {
+    const preventDefault = fire(
+      element({ "on:click": "fetch", "allow:click": "" }),
+    );
+
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("dispatches every matching behavior", () => {
+    const el = element({
+      "on:click": "abort cancel fetch navigate reset scroll",
     });
 
-    Object.defineProperty(event, "target", {
-      value: child,
+    const abort = element({ abort: "abort" });
+    const cancel = element({ cancel: "cancel" });
+    const fetch = element({ fetch: "fetch" });
+    const navigate = element({ navigate: "navigate" });
+    const reset = element({ reset: "reset" });
+    const scroll = element({ scroll: "scroll" });
+
+    mocks.abortElements.add(abort);
+    mocks.cancelElements.add(cancel);
+    mocks.fetchElements.add(fetch);
+    mocks.navigateElements.add(navigate);
+    mocks.resetElements.add(reset);
+    mocks.scrollElements.add(scroll);
+
+    fire(el);
+
+    expect(mocks.abortQueue).toHaveBeenCalledWith(abort);
+    expect(mocks.cancelDelay).toHaveBeenCalledWith(cancel);
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetch);
+    expect(mocks.executeNavigate).toHaveBeenCalledWith(navigate);
+    expect(mocks.resetQueue).toEqual([reset]);
+    expect(mocks.scrollQueue).toEqual([scroll]);
+  });
+
+  it("does not dispatch actions whose tokens are absent", () => {
+    const el = element({ "on:click": "fetching" });
+    mocks.fetchElements.add(element({ fetch: "fetch" }));
+
+    fire(el);
+
+    expect(mocks.scheduleFetch).not.toHaveBeenCalled();
+  });
+
+  it("dispatches actions when the event modifier matches", () => {
+    const el = element({
+      "on:click": "fetch",
+      "event:click": 'type === "click"',
     });
+    const action = element({ fetch: "fetch" });
+    mocks.fetchElements.add(action);
 
-    onEvent(event as any);
+    fire(el);
 
-    expect(event.defaultPrevented).toBe(true);
-    expect(scheduleRequest).toHaveBeenCalled();
-  });
-
-  it("event:click exists and rejects (early return)", () => {
-    const { event, target } = makeEvent();
-
-    target.setAttribute("event:click", "a,b,c");
-
-    (matchObject as any).mockReturnValue(false);
-
-    onEvent(event as any);
-
-    expect(scheduleRequest).not.toHaveBeenCalled();
-  });
-
-  it("docs path", () => {
-    const originalEnv = process.env["NODE_ENV"];
-
-    process.env["NODE_ENV"] = "docs";
-
-    const { event, target } = makeEvent();
-
-    target.setAttribute("event:click", "a,b,c");
-
-    (matchObject as any).mockReturnValue(false);
-
-    onEvent(event as any);
-
-    expect(bridge.console.ownerElement).toBe(target);
-
-    process.env["NODE_ENV"] = originalEnv;
-  });
-
-  it("event:click exists and does NOT reject", () => {
-    const { event, target } = makeEvent();
-
-    target.setAttribute("event:click", "a,b,c");
-
-    (matchObject as any).mockReturnValue(true);
-
-    onEvent(event as any);
-
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it("log + event:click both exist", () => {
-    const { event, target } = makeEvent();
-
-    target.setAttribute("event:click", "a,b,c");
-    target.setAttribute("log", "true");
-
-    (matchObject as any).mockReturnValue(true);
-
-    onEvent(event as any);
-
-    expect(bridge.console.log).toHaveBeenCalled();
-  });
-
-  it("does nothing when on:click does not exist anywhere", () => {
-    const target = document.createElement("button");
-
-    // IMPORTANT: no on:click on target or any parent
-    const event = new MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
-    });
-
-    Object.defineProperty(event, "target", {
-      value: target,
-    });
-
-    onEvent(event as any);
-
-    expect(event.defaultPrevented).toBe(false);
-    expect(scheduleRequest).not.toHaveBeenCalled();
-    expect(pushResettableElement).not.toHaveBeenCalled();
-    expect(pushScrollableElement).not.toHaveBeenCalled();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(action);
   });
 });

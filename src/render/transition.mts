@@ -1,67 +1,50 @@
-let transitioning = false;
+import {
+  clearTransitioning,
+  getTransitioning,
+  setTransitioning,
+} from "../data.mts";
+import { attribute } from "../util/attribute.mts";
+import { noop } from "../util/noop.mts";
 
-/**
- * Queue of pending DOM patch operations that will be executed
- * inside a single View Transition batch.
- */
-export const transitions: [
-  (node: Element, nodes: ChildNode[]) => void,
-  Element,
-  ChildNode[],
-][] = [];
+const transitions: [(node: Element, nodes: Node[]) => void, Element, Node[]][] =
+  [];
 
-/**
- * Executes all queued transition batches within a single View Transition.
- *
- * All queued patchers are applied synchronously during the transition callback.
- * This drains the queue completely.
- */
 const transition = () => {
   let batch:
-    | [(node: Element, nodes: ChildNode[]) => void, Element, ChildNode[]]
-    | undefined;
-  while ((batch = transitions.pop())) {
+    [(node: Element, nodes: Node[]) => void, Element, Node[]] | undefined;
+  while ((batch = transitions.shift())) {
     batch[0](batch[1], batch[2]);
   }
 };
 
 /**
- * Resets the transition lock after a View Transition finishes.
- */
-const concludeTransition = () => {
-  transitioning = false;
-};
-
-/**
- * Starts a View Transition if one is not already running and there are queued
- * updates.
+ * Starts a view transition when pending DOM updates are available.
  *
- * Only triggers when:
- * - View Transitions are supported by the browser
- * - The queue is non-empty
- * - No transition is currently active
+ * Processes all queued updates as part of the transition and clears the
+ * transitioning flag when the transition finishes.
  */
 export const startTransition = () => {
-  if (!transitioning && transitions.length) {
-    transitioning = true;
+  if (!getTransitioning() && transitions.length) {
+    setTransitioning();
     document
       .startViewTransition(transition)
-      .finished.finally(concludeTransition);
+      .finished.catch(noop)
+      .finally(clearTransitioning);
   }
 };
 
 /**
- * Enqueues a DOM patch operation for execution during the next View Transition.
+ * Queues a DOM update for execution within a view transition.
  *
- * The operation is only queued if:
- * - View Transitions are supported
- * - The element has the `transition` attribute
+ * Returns a truthy value when the browser supports view transitions and
+ * the element has a `transition` attribute. Otherwise, leaves the update
+ * for immediate execution by the caller.
  */
 export const addTransition = (
-  patcher: (node: Element, nodes: ChildNode[]) => void,
+  patcher: (node: Element, nodes: Node[]) => void,
   el: Element,
-  nodes: ChildNode[],
+  nodes: Node[],
 ) =>
   !!document.startViewTransition &&
-  el.hasAttribute("transition") &&
+  attribute(el, "transition") &&
   transitions.push([patcher, el, nodes]);

@@ -1,11 +1,10 @@
-import { markRefDirty } from "../render/data.mts";
+import { markRefDirty } from "../data.mts";
 
 /**
- * Processes ResizeObserver entries and updates the stored size snapshot for
- * elements that are considered layout-active or have non-zero measurable size.
+ * Updates the recorded size of observed elements.
  *
- * A change is propagated only when at least one entry satisfies the update
- * condition, in which case the reference system is marked dirty.
+ * Entries with zero dimensions are ignored unless their targets have an
+ * offset parent. Marks references as dirty if at least one entry is accepted.
  */
 export const onResize = (entries: ResizeObserverEntry[]) => {
   let target, width, height;

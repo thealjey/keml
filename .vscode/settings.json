@@ -1,30 +1,17 @@
 {
-  "[html]": {
-    "editor.defaultFormatter": "jkillian.custom-local-formatters"
-  },
   "[markdown]": {
+    "editor.codeActionsOnSave": { "source.fixAll": "never" },
+    "editor.formatOnSave": false,
     "files.trimTrailingWhitespace": false
   },
-  "[python]": {
-    "editor.defaultFormatter": "ms-python.black-formatter",
-    "editor.tabSize": 4
-  },
-  "black-formatter.args": ["--line-length=80"],
   "cSpell.words": [
-    "depcruise",
-    "frontends",
+    "Bazinga",
     "HATEOAS",
     "HTMX",
     "keml",
     "Kuzmenko",
-    "mkdocs",
+    "renderable",
     "validatable"
-  ],
-  "customLocalFormatters.formatters": [
-    {
-      "command": "python -X utf8 -m examples.format_html -f ${file}",
-      "languages": ["html"]
-    }
   ],
   "editor.codeActionsOnSave": {
     "source.addMissingImports": "always",
@@ -48,16 +35,10 @@
   "files.insertFinalNewline": true,
   "files.trimFinalNewlines": true,
   "files.trimTrailingWhitespace": true,
-  "keml.languageIds": ["html", "markdown"],
+  "keml.languageIds": ["html", "markdown", "ejs"],
   "markdown.preview.scrollEditorWithPreview": false,
   "markdown.preview.scrollPreviewWithEditor": false,
-  "prettier.arrowParens": "avoid",
-  "prettier.experimentalTernaries": true,
-  "prettier.singleAttributePerLine": true,
-  "python.analysis.autoFormatStrings": true,
-  "python.analysis.autoImportCompletions": true,
-  "python.analysis.completeFunctionParens": true,
-  "python.analysis.typeCheckingMode": "strict",
   "terminal.integrated.stickyScroll.enabled": false,
+  "workbench.browser.openLocalhostLinks": false,
   "workbench.tree.enableStickyScroll": false
 }

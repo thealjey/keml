@@ -1,199 +1,153 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  ADDED,
-  ADDED_ATTR,
-  CHANGED,
-  CREATED,
-  DESTROYED,
-  executeRules,
-  REMOVED,
-  REMOVED_ATTR,
-  SERIALIZE,
-} from "./executeRules.mts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./attrRules.mts", () => ({
-  attrRules: [],
-  matchesName: vi.fn(),
-}));
+import { MutationType } from "../data.mts";
+import { attrRules } from "./attrRules.mts";
+import { executeRules } from "./executeRules.mts";
 
-import { attrRules, matchesName } from "./attrRules.mts";
+let originalLength: number;
 
-describe("executeRules - bitmask coverage", () => {
+describe("executeRules", () => {
   beforeEach(() => {
-    attrRules.length = 0;
-    vi.clearAllMocks();
+    originalLength = attrRules.length;
   });
 
-  const el = document.createElement("div");
-
-  it("ADDED", () => {
-    const fn = vi.fn();
-
-    attrRules.push({
-      match: "x",
-      added: fn,
-    });
-
-    vi.mocked(matchesName).mockReturnValue(true);
-
-    executeRules(ADDED, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(1);
+  afterEach(() => {
+    attrRules.length = originalLength;
   });
 
-  it("ADDED_ATTR", () => {
+  it.each([
+    [MutationType.ADDED, "added"],
+    [MutationType.ADDED_ATTR, "addedAttr"],
+    [MutationType.ADDED_NODE, "addedNode"],
+    [MutationType.REMOVED, "removed"],
+    [MutationType.REMOVED_ATTR, "removedAttr"],
+    [MutationType.REMOVED_NODE, "removedNode"],
+    [MutationType.CHANGED, "changed"],
+    [MutationType.SERIALIZE, "serialize"],
+  ] as const)("executes the %s callback", (mask, callback) => {
     const fn = vi.fn();
+    const el = document.createElement("div");
+    const context = {} as AttrContext;
 
-    attrRules.push({
-      match: "x",
-      addedAttr: fn,
-    });
+    attrRules.push({ match: "test:execute", [callback]: fn } as AttrRule);
 
-    vi.mocked(matchesName).mockReturnValue(true);
+    executeRules(mask, el, "test:execute", context);
 
-    executeRules(ADDED_ATTR, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(fn).toHaveBeenCalledOnce();
+    expect(fn).toHaveBeenCalledWith(el, "test:execute", context);
   });
 
-  it("REMOVED", () => {
-    const fn = vi.fn();
+  it("executes every applicable callback for a combined mutation mask", () => {
+    const callbacks = {
+      added: vi.fn(),
+      addedAttr: vi.fn(),
+      addedNode: vi.fn(),
+      removed: vi.fn(),
+      removedAttr: vi.fn(),
+      removedNode: vi.fn(),
+      changed: vi.fn(),
+      serialize: vi.fn(),
+    };
+    const el = document.createElement("div");
+    const context = {} as AttrContext;
 
-    attrRules.push({
-      match: "x",
-      removed: fn,
-    });
+    attrRules.push({ match: "test:execute", ...callbacks });
 
-    vi.mocked(matchesName).mockReturnValue(true);
+    const mask =
+      MutationType.ADDED |
+      MutationType.ADDED_ATTR |
+      MutationType.ADDED_NODE |
+      MutationType.REMOVED |
+      MutationType.REMOVED_ATTR |
+      MutationType.REMOVED_NODE |
+      MutationType.CHANGED |
+      MutationType.SERIALIZE;
 
-    executeRules(REMOVED, el, "x");
+    executeRules(mask, el, "test:execute", context);
 
-    expect(fn).toHaveBeenCalledTimes(1);
+    for (const callback of Object.values(callbacks)) {
+      expect(callback).toHaveBeenCalledOnce();
+      expect(callback).toHaveBeenCalledWith(el, "test:execute", context);
+    }
   });
 
-  it("REMOVED_ATTR", () => {
-    const fn = vi.fn();
+  it("does not execute callbacks when the mask is zero", () => {
+    const added = vi.fn();
+    const removed = vi.fn();
 
-    attrRules.push({
-      match: "x",
-      removedAttr: fn,
-    });
+    attrRules.push({ match: "test:execute", added, removed });
 
-    vi.mocked(matchesName).mockReturnValue(true);
+    executeRules(0, document.createElement("div"), "test:execute");
 
-    executeRules(REMOVED_ATTR, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(added).not.toHaveBeenCalled();
+    expect(removed).not.toHaveBeenCalled();
   });
 
-  it("CHANGED", () => {
-    const fn = vi.fn();
+  it("skips rules whose gate rejects the element", () => {
+    const added = vi.fn();
+    const gate = vi.fn(() => false);
 
-    attrRules.push({
-      match: "x",
-      changed: fn,
-    });
+    attrRules.push({ match: "test:execute", gate, added });
 
-    vi.mocked(matchesName).mockReturnValue(true);
+    const el = document.createElement("div");
+    const context = {} as AttrContext;
 
-    executeRules(CHANGED, el, "x");
+    executeRules(MutationType.ADDED, el, "test:execute", context);
 
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(gate).toHaveBeenCalledWith(el, "test:execute", context);
+    expect(added).not.toHaveBeenCalled();
   });
 
-  it("CREATED", () => {
-    const fn = vi.fn();
+  it("executes rules whose gate accepts the element", () => {
+    const added = vi.fn();
+    const gate = vi.fn(() => true);
 
-    attrRules.push({
-      match: "x",
-      created: fn,
-    });
+    attrRules.push({ match: "test:execute", gate, added });
 
-    vi.mocked(matchesName).mockReturnValue(true);
+    const el = document.createElement("div");
 
-    executeRules(CREATED, el, "x");
+    executeRules(MutationType.ADDED, el, "test:execute");
 
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(gate).toHaveBeenCalledOnce();
+    expect(added).toHaveBeenCalledOnce();
   });
 
-  it("DESTROYED", () => {
-    const fn = vi.fn();
+  it("matches string, regular expression, array, and missing match rules", () => {
+    const callbacks = Array.from({ length: 4 }, () => vi.fn());
 
-    attrRules.push({
-      match: "x",
-      destroyed: fn,
-    });
-
-    vi.mocked(matchesName).mockReturnValue(true);
-
-    executeRules(DESTROYED, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(1);
-  });
-
-  it("SERIALIZE", () => {
-    const fn = vi.fn();
-
-    attrRules.push({
-      match: "x",
-      serialize: fn,
-    });
-
-    vi.mocked(matchesName).mockReturnValue(true);
-
-    executeRules(SERIALIZE, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(1);
-  });
-
-  it("combined bitmask executes multiple handlers", () => {
-    const fn = vi.fn();
-
-    attrRules.push({
-      match: "x",
-      added: fn,
-      removed: fn,
-      serialize: fn,
-    });
-
-    vi.mocked(matchesName).mockReturnValue(true);
-
-    executeRules(ADDED | REMOVED | SERIALIZE, el, "x");
-
-    expect(fn).toHaveBeenCalledTimes(3);
-  });
-
-  it("skips rule when gate returns false", () => {
-    const fn = vi.fn();
-
-    attrRules.push({
-      match: "x",
-      gate: () => false,
-      added: fn,
-      removed: fn,
-      changed: fn,
-      created: fn,
-      destroyed: fn,
-      addedAttr: fn,
-      removedAttr: fn,
-      serialize: fn,
-    });
-
-    vi.mocked(matchesName).mockReturnValue(true);
-
-    executeRules(
-      ADDED |
-        REMOVED |
-        CHANGED |
-        CREATED |
-        DESTROYED |
-        ADDED_ATTR |
-        REMOVED_ATTR |
-        SERIALIZE,
-      document.createElement("div"),
-      "x",
+    attrRules.push(
+      { match: "test:execute", added: callbacks[0]! },
+      { match: /^test:/, added: callbacks[1]! },
+      { match: ["other", "test:execute"], added: callbacks[2]! },
+      { added: callbacks[3]! },
     );
 
-    expect(fn).not.toHaveBeenCalled();
+    executeRules(
+      MutationType.ADDED,
+      document.createElement("div"),
+      "test:execute",
+    );
+
+    for (const callback of callbacks) {
+      expect(callback).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("executes matching rules in declaration order", () => {
+    const calls: number[] = [];
+
+    attrRules.push(
+      { match: "test:execute", added: () => calls.push(1) },
+      { match: "test:execute", added: () => calls.push(2) },
+      { match: "test:execute", added: () => calls.push(3) },
+    );
+
+    executeRules(
+      MutationType.ADDED,
+      document.createElement("div"),
+      "test:execute",
+    );
+
+    expect(calls).toEqual([1, 2, 3]);
   });
 });

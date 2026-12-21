@@ -1,0 +1,27 @@
+<p>Enter your name and submit the field.</p>
+
+Name:
+<!-- Look Ma, no form! -->
+<input
+  type="text"
+  name="name"
+  autocomplete="off"
+  required
+  class="input"
+  action="/submit/field"
+  method="post"
+  on:keydown="submitField"
+  event:keydown="key == 'Enter'"
+  fetch="submitField"
+  result="fieldSubmitResult"
+/>
+
+<button
+  type="button"
+  class="btn mt2"
+  on:click="submitField"
+>
+  submit
+</button>
+
+<div render="fieldSubmitResult"></div>

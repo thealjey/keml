@@ -1,69 +1,71 @@
-import { bridge } from "../network/bridge.e.mts";
-import { scheduleRequest } from "../network/scheduleRequest.mts";
-import { unschedule } from "../network/unschedule.mts";
 import {
-  pushResettableElement,
-  pushScrollableElement,
-} from "../render/data.mts";
-import { matchObject } from "../util/config.mts";
-import { hasToken } from "../util/hasToken.mts";
-import {
-  clearTimeoutElements,
-  onElements,
+  abortElements,
+  cancelElements,
+  fetchElements,
+  navigateElements,
   resetElements,
+  resetQueue,
   scrollElements,
-} from "./data.e.mts";
+  scrollQueue,
+} from "../data.mts";
+import { abortQueue } from "../network/abortQueue.mts";
+import { cancelDelay } from "../network/cancelDelay.mts";
+import { executeNavigate } from "../network/executeNavigate.mts";
+import { scheduleFetch } from "../network/scheduleFetch.mts";
+import { attribute } from "../util/attribute.mts";
+import { push } from "../util/bind.mts";
+import { hasToken } from "../util/hasToken.mts";
+import { log } from "../util/log.mts";
+import { matchesObject } from "../util/matchesObject.mts";
 
-const tokenBehavior = [
-  [onElements, "on", scheduleRequest],
-  [resetElements, "reset", pushResettableElement],
-  [scrollElements, "scroll", pushScrollableElement],
-  [clearTimeoutElements, "clear-timeout", unschedule],
+const eventInBehavior = [
+  [abortElements, "abort", abortQueue],
+  [cancelElements, "cancel", cancelDelay],
+  [fetchElements, "fetch", scheduleFetch],
+  [navigateElements, "navigate", executeNavigate],
+  [resetElements, "reset", push(resetQueue)],
+  [scrollElements, "scroll", push(scrollQueue)],
 ] as const;
 
 /**
- * Global event handler that processes delegated events based on DOM attributes.
+ * Handles delegated events declared through `on:<event>` attributes.
  *
- * This listener interprets event metadata from the DOM and executes associated
- * behavior when matching conditions are satisfied. It supports attribute-based
- * event delegation, constraint filtering, and token-driven action execution.
+ * Finds the nearest ancestor with a matching event attribute. If the element
+ * has an `event:<event>` modifier, the event must satisfy its expression
+ * before any further processing takes place.
  *
- * @param event - The DOM event being handled.
+ * Prevents the event's default behavior unless the element has an
+ * `allow:<event>` attribute.
  *
- * @remarks
- * - Traverses up the DOM tree from the event target to find applicable handlers.
- * - Supports conditional suppression of event handling via constraints.
- * - Executes registered token-based behaviors when matching conditions are met.
+ * Executes the actions declared by the matching event attribute on elements
+ * whose corresponding attributes contain those actions.
  */
 export const onEvent: EventListener = event => {
   const { target, type } = event;
   const attrName = `on:${type}`;
   let el = target as Element | null;
-  let attr;
+  let attr, value, actions, match;
 
-  while (el && !(attr = el.getAttributeNode?.(attrName))) {
+  while (el && !(attr = attribute(el, attrName))) {
     el = el.parentElement;
   }
 
   if (el && attr) {
-    const actions = attr.value;
+    actions = attr.value;
 
-    if ((attr = el.getAttributeNode(`event:${type}`))) {
-      if (process.env["NODE_ENV"] === "docs") {
-        bridge.console.ownerElement = el;
-      }
-      el.hasAttribute("log") && bridge.console.log(event);
-
-      if (!matchObject(attr.value, event)) {
+    if ((attr = attribute(el, `event:${type}`))) {
+      match = matchesObject((value = attr.value), event);
+      log(el, "event modifier", value, event, match);
+      if (!match) {
         return;
       }
     }
 
-    el.hasAttribute(`allow:${type}`) || event.preventDefault();
+    attribute(el, `allow:${type}`) || event.preventDefault();
 
-    for (const [elements, name, action] of tokenBehavior) {
+    for (const [elements, name, handler] of eventInBehavior) {
       for (el of elements) {
-        hasToken(actions, el.getAttribute(name)) && action(el);
+        hasToken(actions, attribute(el, name)?.value) && handler(el);
       }
     }
   }

@@ -1,54 +1,19 @@
-# KEML
-
-**KEML — Actions over abstractions.**  
-_Enhance HTML with expressive, declarative attributes that connect your frontend
-directly to your server logic._
-
-![min+gzip](https://img.shields.io/badge/min%2Bgzip-6.7kb-green)
-![License](https://img.shields.io/badge/license-MIT-green)
-![npm](https://img.shields.io/npm/v/keml)
-[![Docs](https://img.shields.io/badge/docs-online-blue)](https://thealjey.github.io/keml/)
-[![VS Code Extension](https://img.shields.io/badge/VS%20Code%20Extension-online-blue)](https://marketplace.visualstudio.com/items?itemName=eugene-kuzmenko.keml-vscode)
-
 ---
+# https://vitepress.dev/reference/default-theme-home-page
+layout: home
 
-<noscript>
-  <div class="admonition warning">
-    <p class="admonition-title">Warning</p>
-    <p>JavaScript is disabled.</p>
-    <p>Thou shalt not pass.</p>
-    <p>But, seriously, lots of things will be broken. Go enable it first!</p>
-  </div>
-</noscript>
-
-<!-- prettier-ignore-start -->
-```html
-<button
-  on:click="submitDiv"
->
-  Click me!
-</button>
-
-<!-- I promise, I am a form element ;) -->
-<div
-  on="submitDiv"
-  name="weirdDiv"
-  value="hello"
-  result="serverSaysHi"
-></div>
-
-<!-- I will be overwritten -->
-<p
-  render="serverSaysHi"
-  position="replaceWith"
-></p>
-
-<!-- yep, nothing special here -->
-<title render="serverSaysHi"></title>
-```
-<!-- prettier-ignore-end -->
-
+hero:
+  name: KEML
+  text: HATEOAS as it always should've been.
+  tagline: An easier way to build fully server-driven apps from the comfort of our good old friend, HTML.
+  image:
+    src: /logo.svg
+    alt: KEML
+  actions:
+    - theme: brand
+      text: Get started
+      link: /concepts/installation
+    - theme: alt
+      text: Explore the recipes
+      link: /api/recipes/
 ---
-
-Curious? Confused? - Great!  
-There is plenty of other pages to read 😀

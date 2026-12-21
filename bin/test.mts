@@ -5,7 +5,7 @@ export default defineConfig({
     coverage: {
       clean: true,
       enabled: true,
-      exclude: ["src/**/*.{test,e}.mts"],
+      exclude: ["src/**/*.test.mts"],
       include: ["src/**/*.mts"],
       reporter: "html",
       thresholds: { 100: true },

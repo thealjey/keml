@@ -1,98 +1,82 @@
 import { describe, expect, it } from "vitest";
+
 import { writeScrollAxis } from "./writeScrollAxis.mts";
 
 describe("writeScrollAxis", () => {
-  it("writes numeric value directly", () => {
-    const el = {
-      getAttribute: (name: string) => (name === "top" ? "42" : null),
-    } as any;
-
-    const options: any = {};
+  it("does nothing when the attribute is missing", () => {
+    const el = document.createElement("div");
+    const options: ScrollToOptions = {};
 
     writeScrollAxis(el, options, "top");
 
-    expect(options.top).toBe(42);
+    expect(options).toEqual({});
   });
 
-  it("sets start to 0", () => {
-    const el = {
-      getAttribute: () => "start",
-      scrollHeight: 100,
-      clientHeight: 20,
-    } as any;
-
-    const options: any = {};
+  it("does nothing when the attribute is empty", () => {
+    const el = document.createElement("div");
+    el.setAttribute("top", "");
+    const options: ScrollToOptions = {};
 
     writeScrollAxis(el, options, "top");
 
-    expect(options.top).toBe(0);
+    expect(options).toEqual({});
   });
 
-  it("sets end to max scroll position", () => {
-    const el = {
-      getAttribute: () => "end",
-      scrollHeight: 100,
-      clientHeight: 20,
-    } as any;
-
-    const options: any = {};
+  it("converts numeric values", () => {
+    const el = document.createElement("div");
+    el.setAttribute("top", "42");
+    const options: ScrollToOptions = {};
 
     writeScrollAxis(el, options, "top");
 
-    expect(options.top).toBe(80);
+    expect(options).toEqual({ top: 42 });
   });
 
-  it("sets center to midpoint (floored)", () => {
-    const el = {
-      getAttribute: () => "center",
-      scrollHeight: 100,
-      clientHeight: 20,
-    } as any;
-
-    const options: any = {};
-
-    writeScrollAxis(el, options, "top");
-
-    expect(options.top).toBe(40);
-  });
-
-  it("does nothing when attribute is missing", () => {
-    const el = {
-      getAttribute: () => null,
-    } as any;
-
-    const options: any = {};
-
-    writeScrollAxis(el, options, "top");
-
-    expect(options.top).toBeUndefined();
-  });
-
-  it("handles left axis correctly", () => {
-    const el = {
-      getAttribute: () => "end",
-      scrollWidth: 200,
-      clientWidth: 50,
-    } as any;
-
-    const options: any = {};
+  it("sets the axis to zero for start", () => {
+    const el = document.createElement("div");
+    el.setAttribute("left", "start");
+    const options: ScrollToOptions = {};
 
     writeScrollAxis(el, options, "left");
 
-    expect(options.left).toBe(150);
+    expect(options).toEqual({ left: 0 });
   });
 
-  it("ignores unknown string keywords", () => {
-    const el = {
-      getAttribute: () => "foo",
-      scrollHeight: 100,
-      clientHeight: 20,
-    } as any;
-
-    const options: any = { top: 10 };
+  it("sets the axis to the truncated midpoint for center", () => {
+    const el = document.createElement("div");
+    el.setAttribute("top", "center");
+    Object.defineProperties(el, {
+      scrollHeight: { value: 101 },
+      clientHeight: { value: 20 },
+    });
+    const options: ScrollToOptions = {};
 
     writeScrollAxis(el, options, "top");
 
-    expect(options.top).toBe(10);
+    expect(options).toEqual({ top: 40 });
+  });
+
+  it("sets the axis to the full scroll range for end", () => {
+    const el = document.createElement("div");
+    el.setAttribute("left", "end");
+    Object.defineProperties(el, {
+      scrollWidth: { value: 300 },
+      clientWidth: { value: 100 },
+    });
+    const options: ScrollToOptions = {};
+
+    writeScrollAxis(el, options, "left");
+
+    expect(options).toEqual({ left: 200 });
+  });
+
+  it("leaves options unchanged for an unrecognized value", () => {
+    const el = document.createElement("div");
+    el.setAttribute("top", "nearest");
+    const options: ScrollToOptions = { top: 12 };
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 12 });
   });
 });

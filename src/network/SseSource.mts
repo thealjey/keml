@@ -1,30 +1,22 @@
 import { parseHTML } from "../util/parseHTML.mts";
-import { bridge } from "./bridge.e.mts";
-
-type SseEventListener = EventListener | ((event: MessageEvent) => void);
+import { K_URL } from "./K_URL.mts";
+import { ResolverSource } from "./ResolverSource.mts";
 
 /**
- * A wrapper around Server-Sent Events (SSE) that manages event subscriptions,
- * connection lifecycle, and message dispatching.
+ * Manages a shared SSE connection for a set of subscribed event types.
  *
- * Extends a Set of event names and automatically opens/closes an underlying
- * EventSource connection based on subscription state.
+ * Opens a connection when the first event type is added and closes it when
+ * the last is removed. Reuses the connection as subscriptions change and
+ * dispatches received messages through the supplied callback.
  *
- * Incoming messages are parsed as HTML documents and forwarded to a provided
- * message handler with the associated event type.
- *
- * @remarks
- * The class automatically:
- * - Opens an SSE connection when the first event is added
- * - Closes the connection when the last event is removed
- * - Reconnects on error when the connection is closed
- * - Keeps subscriptions in sync when reconciled with another set
+ * Uses the native EventSource for remote URLs and a local resolver-backed
+ * source for local URLs.
  */
 export class SseSource extends Set<string> {
-  private source: InstanceType<(typeof bridge)["EventSource"]> | undefined;
+  declare private source: InstanceType<typeof EventSource> | undefined;
 
   constructor(
-    public readonly url: URL,
+    public readonly url: K_URL,
     public readonly withCredentials: boolean,
     private readonly onMessage: (
       source: SseSource,
@@ -40,32 +32,16 @@ export class SseSource extends Set<string> {
     }
   }
 
-  /**
-   * Adds an event listener to the underlying EventSource connection if active.
-   *
-   * @param event - The SSE event name.
-   * @param listener - Callback invoked when the event is received.
-   */
   private addEventListener(event: string, listener: SseEventListener) {
     this.source?.addEventListener(event, listener);
   }
 
-  /**
-   * Removes an event listener from the underlying EventSource connection if
-   * active.
-   *
-   * @param event - The SSE event name.
-   * @param listener - Previously registered callback to remove.
-   */
   private removeEventListener(event: string, listener: SseEventListener) {
     this.source?.removeEventListener(event, listener);
   }
 
-  /**
-   * Handles SSE connection errors and attempts reconnection if needed.
-   */
   private handleError = () => {
-    if (this.source?.readyState === bridge.EventSource.CLOSED) {
+    if (this.source?.readyState === EventSource.CLOSED) {
       this.close();
       this.open();
       for (const event of this) {
@@ -74,27 +50,18 @@ export class SseSource extends Set<string> {
     }
   };
 
-  /**
-   * Handles incoming SSE messages and forwards them to the message handler.
-   *
-   * @param message - The received SSE message event.
-   */
   private handleMessage = ({ type, data }: MessageEvent) =>
     this.onMessage(this, type, parseHTML(data));
 
-  /**
-   * Opens an SSE connection and attaches core listeners.
-   */
   private open() {
-    this.source = new bridge.EventSource(this.url, {
+    const Source = this.url.isRemote ? EventSource : ResolverSource;
+
+    this.source = new Source(this.url, {
       withCredentials: this.withCredentials,
     });
     this.addEventListener("error", this.handleError);
   }
 
-  /**
-   * Closes the SSE connection and removes all registered event listeners.
-   */
   private close() {
     for (const event of this) {
       this.removeEventListener(event, this.handleMessage);
@@ -105,12 +72,10 @@ export class SseSource extends Set<string> {
   }
 
   /**
-   * Adds a new SSE event subscription.
+   * Adds an event subscription.
    *
-   * Automatically opens the connection if this is the first subscription.
-   *
-   * @param event - Event name to subscribe to.
-   * @returns The current instance for chaining.
+   * Opens the connection if this is the first subscription and registers
+   * a listener for the specified event type.
    */
   override add(event: string) {
     const size = this.size;
@@ -125,12 +90,10 @@ export class SseSource extends Set<string> {
   }
 
   /**
-   * Removes an SSE event subscription.
+   * Removes an event subscription.
    *
-   * Automatically closes the connection if no subscriptions remain.
-   *
-   * @param event - Event name to unsubscribe from.
-   * @returns `true` if the event was removed, otherwise `false`.
+   * Removes its listener and closes the connection when no subscriptions
+   * remain.
    */
   override delete(event: string) {
     const result = super.delete(event);
@@ -144,7 +107,7 @@ export class SseSource extends Set<string> {
   }
 
   /**
-   * Clears all SSE event subscriptions and closes the connection.
+   * Removes all event subscriptions and closes the connection.
    */
   override clear() {
     this.close();
@@ -152,12 +115,10 @@ export class SseSource extends Set<string> {
   }
 
   /**
-   * Reconciles the current subscription set with another set of events.
+   * Replaces the current event subscriptions with those in another set.
    *
-   * Adds missing subscriptions, removes obsolete ones, and ensures the SSE
-   * connection state is updated efficiently without unnecessary restarts.
-   *
-   * @param other - Target set of event names to reconcile with.
+   * Keeps the existing connection open when subscriptions change but at
+   * least one remains, avoiding unnecessary connection restarts.
    */
   reconcileWith(other: Set<string>) {
     const size = this.size;

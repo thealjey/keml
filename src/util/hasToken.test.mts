@@ -2,31 +2,51 @@ import { describe, expect, it } from "vitest";
 import { hasToken } from "./hasToken.mts";
 
 describe("hasToken", () => {
-  it("no haystack", () => {
-    expect(hasToken(null, "hello")).toBeFalsy();
+  it("matches an exact string", () => {
+    expect(hasToken("foo", "foo")).toBe(true);
   });
 
-  it("no needle", () => {
-    expect(hasToken("hello", null)).toBeFalsy();
+  it("matches a token at the beginning", () => {
+    expect(hasToken("foo bar", "foo")).toBe(true);
   });
 
-  it("equal", () => {
-    expect(hasToken("hello", "hello")).toBeTruthy();
+  it("matches a token at the end", () => {
+    expect(hasToken("bar foo", "foo")).toBe(true);
   });
 
-  it("startsWith", () => {
-    expect(hasToken("hello world", "hello")).toBeTruthy();
+  it("matches a token in the middle", () => {
+    expect(hasToken("bar foo baz", "foo")).toBe(true);
   });
 
-  it("endsWith", () => {
-    expect(hasToken("hello world", "world")).toBeTruthy();
+  it("rejects partial matches", () => {
+    expect(hasToken("foobar", "foo")).toBe(false);
   });
 
-  it("includes", () => {
-    expect(hasToken("red riding hood", "riding")).toBeTruthy();
+  it("rejects matches without token boundaries", () => {
+    expect(hasToken("foobar baz", "bar")).toBe(false);
   });
 
-  it("does not match substrings inside tokens", () => {
-    expect(hasToken("worldwide travel", "world")).toBeFalsy();
+  it("returns null for a null haystack", () => {
+    expect(hasToken(null, "foo")).toBeNull();
+  });
+
+  it("returns undefined for an undefined haystack", () => {
+    expect(hasToken(undefined, "foo")).toBeUndefined();
+  });
+
+  it("returns null for a null needle", () => {
+    expect(hasToken("foo", null)).toBeNull();
+  });
+
+  it("returns undefined for an undefined needle", () => {
+    expect(hasToken("foo", undefined)).toBeUndefined();
+  });
+
+  it("returns an empty string for an empty haystack", () => {
+    expect(hasToken("", "foo")).toBe("");
+  });
+
+  it("returns an empty string for an empty needle", () => {
+    expect(hasToken("foo", "")).toBe("");
   });
 });

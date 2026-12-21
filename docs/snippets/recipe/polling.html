@@ -1,0 +1,13 @@
+<p>Changes color every 5 seconds.</p>
+
+<div
+  class="w3 h3 bg-red"
+  on:discover="startPolling"
+  fetch="startPolling"
+  debounce="5000"
+  get="/recipe/polling"
+  on:result="startPolling"
+  result="pollingResult"
+  render="pollingResult"
+  position="replaceWith"
+></div>

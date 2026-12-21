@@ -1,227 +1,204 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/* ---------------- mocks ---------------- */
-
-vi.mock("../render/data.mts", () => ({
+const mocks = vi.hoisted(() => ({
+  sources: [] as any[],
+  sseElements: new Set<Element>(),
   pushRenderPayload: vi.fn(),
+  reconciliations: [] as any[],
+  cleared: [] as any[],
 }));
 
-vi.mock("./resolveRequestDescriptor.mts", () => ({
-  resolveRequestDescriptor: vi.fn(),
+vi.mock("../util/bind.mts", () => ({
+  pushRenderPayload: mocks.pushRenderPayload,
 }));
 
-vi.mock("./SseSource.mts", () => {
-  return {
-    SseSource: class {
-      url: URL;
-      withCredentials: boolean;
-      onMessage: any;
-      events: Set<string>;
+vi.mock("./K_URL.mts", () => ({
+  K_URL: class {
+    href: string;
+    isRemote = true;
 
-      reconcileWith = vi.fn();
-      clear = vi.fn();
+    constructor(public el: Element) {
+      this.href = el.getAttribute("data-url") ?? "";
+    }
+  },
+}));
 
-      constructor(
-        url: URL,
-        withCredentials: boolean,
-        onMessage: any,
-        events: Set<string>,
-      ) {
-        this.url = url;
-        this.withCredentials = withCredentials;
-        this.onMessage = onMessage;
-        this.events = events;
-      }
-    },
-  };
-});
+vi.mock("./K_Request.mts", () => ({
+  K_Request: class {
+    credentials: RequestCredentials;
+    withCredentials: boolean;
 
-/* ---------------- imports ---------------- */
+    constructor(url: InstanceType<any>) {
+      this.withCredentials =
+        url.el.getAttribute("data-credentials") === "include";
+      this.credentials = this.withCredentials ? "include" : "same-origin";
+    }
+  },
+}));
 
+vi.mock("./SseSource.mts", () => ({
+  SseSource: class extends Set<string> {
+    constructor(
+      public url: any,
+      public withCredentials: boolean,
+      public onMessage: any,
+      events: Set<string>,
+    ) {
+      super();
+      events.forEach(event => super.add(event));
+      mocks.sources.push(this);
+    }
+
+    reconcileWith(other: Set<string>) {
+      mocks.reconciliations.push([this, new Set(other)]);
+      super.clear();
+      other.forEach(event => super.add(event));
+    }
+
+    override clear() {
+      mocks.cleared.push(this);
+      super.clear();
+    }
+  },
+}));
+
+import { sseElements } from "../data.mts";
 import { SseManager } from "./SseManager.mts";
-import { SseSource } from "./SseSource.mts";
-import { resolveRequestDescriptor } from "./resolveRequestDescriptor.mts";
 
-/* ---------------- setup ---------------- */
+const element = (url: string, event?: string, credentials?: "include") => {
+  const el = document.createElement("div");
+  el.setAttribute("data-url", url);
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  (SseManager as any)._instance = undefined;
-});
+  if (event) el.setAttribute("sse", event);
+  if (credentials) el.setAttribute("data-credentials", credentials);
 
-/* ---------------- tests ---------------- */
+  return el;
+};
 
 describe("SseManager", () => {
-  it("adds and removes elements", () => {
-    const mgr = new SseManager(vi.fn());
-
-    const el = document.createElement("div");
-
-    mgr.addElement(el);
-    expect((mgr as any).elements.has(el)).toBe(true);
-
-    mgr.deleteElement(el);
-    expect((mgr as any).elements.has(el)).toBe(false);
+  beforeEach(() => {
+    sseElements.clear();
+    mocks.sources.length = 0;
+    mocks.reconciliations.length = 0;
+    mocks.cleared.length = 0;
+    mocks.pushRenderPayload.mockClear();
   });
 
-  it("getEvent returns attribute or default", () => {
-    const mgr = new SseManager(vi.fn());
+  it("returns the default event name when sse is absent", () => {
+    const manager = new SseManager();
 
-    const el = document.createElement("div");
-    expect(mgr.getEvent(el)).toBe("message");
-
-    el.setAttribute("sse", "custom");
-    expect(mgr.getEvent(el)).toBe("custom");
+    expect(manager.getEvent(element("/events"))).toBe("message");
   });
 
-  it("onMessage dispatches payload when matching element found", () => {
-    const onPayload = vi.fn();
-    const mgr = new SseManager(onPayload);
+  it("returns the configured event name", () => {
+    const manager = new SseManager();
 
-    const el = document.createElement("div");
-    mgr.addElement(el);
+    expect(manager.getEvent(element("/events", "update"))).toBe("update");
+  });
 
-    (resolveRequestDescriptor as any).mockReturnValue([
-      new URL("http://example.com"),
-      "GET",
-      false,
+  it("only renders messages matching event, URL, and credentials", () => {
+    const manager = new SseManager();
+    const data = {} as Document;
+    const source = { url: { href: "/events" }, withCredentials: false } as any;
+
+    sseElements.add(element("/events", "other"));
+    sseElements.add(element("/elsewhere", "message"));
+    sseElements.add(element("/events", "message", "include"));
+    sseElements.add(element("/events", "message"));
+
+    manager.onMessage(source, "message", data);
+
+    expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(1);
+    expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+      el: [...sseElements][3],
+      isFailure: false,
+      isTimeout: false,
+      docs: [data],
+    });
+  });
+
+  it("creates sources grouped by URL, credentials, and event", () => {
+    const manager = new SseManager();
+
+    sseElements.add(element("/one", "message"));
+    sseElements.add(element("/one", "update"));
+    sseElements.add(element("/one", "message", "include"));
+    sseElements.add(element("/two", "update", "include"));
+
+    manager.start();
+
+    expect(manager.size).toBe(2);
+    expect(mocks.sources).toHaveLength(4);
+
+    const [
+      oneWithoutCredentials,
+      oneWithCredentials,
+      twoWithoutCredentials,
+      twoWithCredentials,
+    ] = mocks.sources;
+
+    expect([...oneWithoutCredentials]).toEqual(["message", "update"]);
+    expect([...oneWithCredentials]).toEqual(["message"]);
+    expect([...twoWithoutCredentials]).toEqual([]);
+    expect([...twoWithCredentials]).toEqual(["update"]);
+
+    expect(manager.get("/one")).toEqual([
+      oneWithoutCredentials,
+      oneWithCredentials,
     ]);
-
-    const source = {
-      url: new URL("http://example.com"),
-      withCredentials: false,
-    } as any;
-
-    const doc = document.implementation.createHTMLDocument("");
-
-    mgr.onMessage(source, "message", doc);
-
-    expect(onPayload).toHaveBeenCalled();
-  });
-
-  it("onMessage skips non-matching source", () => {
-    const onPayload = vi.fn();
-    const mgr = new SseManager(onPayload);
-
-    const el = document.createElement("div");
-    mgr.addElement(el);
-
-    (resolveRequestDescriptor as any).mockReturnValue([
-      new URL("http://example.com"),
-      "GET",
-      false,
+    expect(manager.get("/two")).toEqual([
+      twoWithoutCredentials,
+      twoWithCredentials,
     ]);
-
-    const source = {
-      url: new URL("http://different.com"),
-      withCredentials: false,
-    } as any;
-
-    mgr.onMessage(
-      source,
-      "message",
-      document.implementation.createHTMLDocument(""),
-    );
-
-    expect(onPayload).not.toHaveBeenCalled();
   });
 
-  it("singleton instance returns same object", () => {
-    const a = SseManager.instance;
-    const b = SseManager.instance;
+  it("reconciles existing sources when subscriptions change", () => {
+    const manager = new SseManager();
+    const left = { reconcileWith: vi.fn(), clear: vi.fn() } as any;
+    const right = { reconcileWith: vi.fn(), clear: vi.fn() } as any;
 
-    expect(a).toBe(b);
+    manager.set("/events", [left, right]);
+    sseElements.add(element("/events", "update", "include"));
+
+    manager.start();
+
+    expect(left.reconcileWith).toHaveBeenCalledWith(new Set());
+    expect(right.reconcileWith).toHaveBeenCalledWith(new Set(["update"]));
+    expect(manager.size).toBe(1);
+    expect(mocks.sources).toHaveLength(0);
   });
 
-  it("stop clears all sources", () => {
-    const mgr = new SseManager(vi.fn());
+  it("clears and removes sources for URLs with no remaining subscribers", () => {
+    const manager = new SseManager();
+    const left = { clear: vi.fn() } as any;
+    const right = { clear: vi.fn() } as any;
 
-    const el = document.createElement("div");
-    mgr.addElement(el);
+    manager.set("/events", [left, right]);
 
-    (resolveRequestDescriptor as any).mockReturnValue([
-      new URL("http://example.com"),
-      "GET",
-      false,
-    ]);
+    manager.start();
 
-    mgr.start();
-    mgr.stop();
-
-    expect(mgr.size).toBe(0);
+    expect(left.clear).toHaveBeenCalledOnce();
+    expect(right.clear).toHaveBeenCalledOnce();
+    expect(manager.has("/events")).toBe(false);
   });
 
-  it("onMessage handles multiple matching elements", () => {
-    const onPayload = vi.fn();
-    const mgr = new SseManager(onPayload);
+  it("clears all sources and entries when stopped", () => {
+    const manager = new SseManager();
+    const left = { clear: vi.fn() } as any;
+    const right = { clear: vi.fn() } as any;
 
-    const el1 = document.createElement("div");
-    const el2 = document.createElement("div");
+    manager.set("/one", [left, right]);
+    manager.set("/two", [left, right]);
 
-    mgr.addElement(el1);
-    mgr.addElement(el2);
+    manager.stop();
 
-    (resolveRequestDescriptor as any).mockReturnValue([
-      new URL("http://example.com"),
-      "GET",
-      false,
-    ]);
-
-    const source = {
-      url: new URL("http://example.com"),
-      withCredentials: false,
-    } as any;
-
-    const doc = document.implementation.createHTMLDocument("");
-
-    mgr.onMessage(source, "message", doc);
-
-    expect(onPayload).toHaveBeenCalledTimes(2);
+    expect(left.clear).toHaveBeenCalledTimes(2);
+    expect(right.clear).toHaveBeenCalledTimes(2);
+    expect(manager.size).toBe(0);
   });
 
-  it("start preserves entry when href exists in both map and elements", () => {
-    const onPayload = vi.fn();
-    const mgr = new SseManager(onPayload);
-
-    const el = document.createElement("div");
-    mgr.addElement(el);
-
-    const url = new URL("http://example.com");
-
-    (resolveRequestDescriptor as any).mockReturnValue([url, "GET", false]);
-
-    const left = new SseSource(url, false, vi.fn(), new Set());
-    const right = new SseSource(url, true, vi.fn(), new Set());
-
-    mgr.set(url.href, [left, right] as any);
-
-    mgr.start();
-
-    expect(mgr.has(url.href)).toBe(true);
-  });
-
-  it("start deletes entries when href is not present in elements (all.has === false)", () => {
-    const onPayload = vi.fn();
-    const mgr = new SseManager(onPayload);
-
-    const el = document.createElement("div");
-    mgr.addElement(el);
-
-    const url = new URL("http://example.com");
-
-    (resolveRequestDescriptor as any).mockReturnValue([url, "GET", false]);
-
-    const left = new SseSource(url, false, vi.fn(), new Set());
-    const right = new SseSource(url, true, vi.fn(), new Set());
-
-    mgr.set(url.href, [left, right] as any);
-
-    mgr.deleteElement(el);
-
-    mgr.start();
-
-    expect(mgr.has(url.href)).toBe(false);
-    expect(left.clear).toHaveBeenCalled();
-    expect(right.clear).toHaveBeenCalled();
+  it("returns the same singleton instance", () => {
+    expect(SseManager.instance).toBe(SseManager.instance);
+    SseManager.instance.stop();
   });
 });

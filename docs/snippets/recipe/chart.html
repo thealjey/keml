@@ -1,0 +1,25 @@
+<p>
+  The point is not the chart, but the fact that it is a completely normal
+  <code>svg</code> element, with no charting libraries or any kind of special
+  rendering needed.
+</p>
+
+<input
+  type="hidden"
+  name="chartWidth"
+  link:value="referenceChartWidth"
+  on:attr:value="sendChartWidth"
+  fetch="sendChartWidth"
+  debounce="100"
+  src="/recipe/chart"
+  result="referenceChart"
+/>
+
+<svg
+  class="chart"
+  height="500"
+  ref:width="referenceChartWidth"
+  measure="devicePixelContentBoxSize"
+  render="referenceChart"
+  position="replaceWith"
+></svg>

@@ -1,39 +1,23 @@
-import { isElement } from "../util/isElement.mts";
-import { findFirstEquivalentNode } from "./findFirstEquivalentNode.mts";
+import { attribute } from "../util/attribute.mts";
+import { findFirstEquivalentNode } from "../util/findFirstEquivalentNode.mts";
 import { disableState } from "./state.mts";
-import { writeAttribute } from "./writeAttribute.mts";
 
-/**
- * Reconciles and updates a DOM node to match a reference node.
- *
- * If both nodes share the same `nodeName`, the function performs a fine-grained
- * update:
- * - Synchronizes node values
- * - Updates attributes (removing and setting as needed)
- * - Patches child nodes
- *
- * If the nodes differ in type, the original node is fully replaced.
- *
- * @param left - The existing DOM node to be updated or replaced.
- * @param right - The reference DOM node representing the desired state.
- */
-const replaceNode = (left: ChildNode, right: ChildNode) => {
+const replaceNode = (left: ChildNode, right: Node) => {
   if (left.nodeName === right.nodeName) {
     left.nodeValue === right.nodeValue || (left.nodeValue = right.nodeValue);
 
-    if (isElement(left)) {
+    if (left instanceof Element) {
       disableState(left);
 
       let i = left.attributes.length;
       let attr;
       while (i--) {
         attr = left.attributes[i]!;
-        (right as Element).hasAttribute(attr.name) ||
-          writeAttribute(left, attr);
+        attribute(right as Element, attr.name) || attribute(left, attr, null);
       }
 
       for (const { name, value } of (right as Element).attributes) {
-        writeAttribute(left, name, value);
+        attribute(left, name, value);
       }
 
       patchers.replaceChildren(left, Array.from(right.childNodes));
@@ -44,61 +28,46 @@ const replaceNode = (left: ChildNode, right: ChildNode) => {
 };
 
 /**
- * A collection of DOM patching utilities for efficiently reconciling
- * and updating node trees.
- *
- * These methods perform targeted DOM mutations to minimize unnecessary
- * node replacements while keeping structure in sync with a reference tree.
+ * DOM operations used to apply incoming nodes while preserving equivalent
+ * existing nodes where possible.
  */
 export const patchers = {
   /**
-   * Inserts nodes after a reference child node.
-   *
-   * @param el - Reference child node.
-   * @param nodes - Nodes to insert.
+   * Inserts nodes immediately after the reference node.
    */
-  after(el: ChildNode, nodes: readonly ChildNode[]) {
+  after(el: ChildNode, nodes: Node[]) {
     el.after(...nodes);
   },
 
   /**
-   * Appends nodes to a parent element.
-   *
-   * @param el - Parent element.
-   * @param nodes - Nodes to append.
+   * Appends nodes to the element.
    */
-  append(el: Element, nodes: readonly ChildNode[]) {
+  append(el: Element, nodes: Node[]) {
     el.append(...nodes);
   },
 
   /**
-   * Inserts nodes before a reference child node.
-   *
-   * @param el - Reference child node.
-   * @param nodes - Nodes to insert.
+   * Inserts nodes immediately before the reference node.
    */
-  before(el: ChildNode, nodes: readonly ChildNode[]) {
+  before(el: ChildNode, nodes: Node[]) {
     el.before(...nodes);
   },
 
   /**
-   * Prepends nodes to a parent element.
-   *
-   * @param el - Parent element.
-   * @param nodes - Nodes to prepend.
+   * Inserts nodes at the beginning of the element's children.
    */
-  prepend(el: Element, nodes: readonly ChildNode[]) {
+  prepend(el: Element, nodes: Node[]) {
     el.prepend(...nodes);
   },
 
   /**
-   * Replaces a node with a sequence of nodes, attempting to reuse
-   * existing equivalents when possible.
+   * Replaces a node with the supplied nodes.
    *
-   * @param el - Node to be replaced.
-   * @param nodes - Replacement nodes.
+   * Reuses the first equivalent node from the supplied list when possible,
+   * preserving the existing node and updating its contents and attributes.
+   * Removes the original node when the list is empty.
    */
-  replaceWith(el: ChildNode, nodes: readonly ChildNode[]) {
+  replaceWith(el: ChildNode, nodes: Node[]) {
     const len = nodes.length;
 
     if (len) {
@@ -122,13 +91,12 @@ export const patchers = {
   },
 
   /**
-   * Replaces all child nodes of an element with a new set of nodes,
-   * attempting to preserve and reconcile matching nodes where possible.
+   * Reconciles an element's children with the supplied nodes.
    *
-   * @param el - Parent element whose children will be reconciled.
-   * @param nodes - Desired child nodes.
+   * Reuses equivalent existing nodes where possible, updating their contents
+   * and attributes while inserting new nodes and removing obsolete ones.
    */
-  replaceChildren(el: Element, nodes: readonly ChildNode[]) {
+  replaceChildren(el: ChildNode, nodes: Node[]) {
     const childNodes = el.childNodes;
     const len = nodes.length;
     let len2 = childNodes.length;

@@ -1,123 +1,65 @@
-import { isElementLoading } from "../network/isElementLoading.mts";
-import { SseManager } from "../network/SseManager.mts";
-import { resolveValue } from "../runtime/resolveValue.mts";
-import { hasToken } from "../util/hasToken.mts";
-import { isFileList } from "../util/isFileList.mts";
 import {
+  attrEventQueue,
   clearFocusElement,
   clearNeedsSse,
   clearRefDirty,
   clearStateDirty,
-  failureEvent,
+  discoverEvent,
+  discoverQueue,
   getFocusElement,
   getNeedsSse,
-  ifColonElements,
   ifElements,
   isRefDirty,
   isStateDirty,
-  linkElements,
-  markStateDirty,
-  popAttrEventStack,
-  popDiscoverableElement,
-  popOneTimeElement,
-  popRenderPayload,
-  popResettableElement,
-  popScrollableElement,
-  refElements,
-  renderElements,
-} from "./data.mts";
-import { patchers } from "./patchers.mts";
-import { readLiveValue } from "./readLiveValue.mts";
+  onceQueue,
+  renderQueue,
+  resetQueue,
+  scrollQueue,
+} from "../data.mts";
+import { fireResult } from "../event/fireResult.mts";
+import { SseManager } from "../network/SseManager.mts";
+import { attribute } from "../util/attribute.mts";
+import { hasToken } from "../util/hasToken.mts";
+import { attemptFocus } from "./attemptFocus.mts";
+import { performScroll } from "./performScroll.mts";
+import { renderBatch } from "./renderBatch.mts";
+import { resolveRenderBatch } from "./resolveRenderBatch.mts";
+import { resolveStateActions } from "./resolveStateActions.mts";
 import { disableState, enableState } from "./state.mts";
-import { addTransition, startTransition } from "./transition.mts";
-import { writeAttribute } from "./writeAttribute.mts";
-import { writeScrollAxis } from "./writeScrollAxis.mts";
+import { syncReferences } from "./syncReferences.mts";
+import { startTransition } from "./transition.mts";
 
-const emptyChildNodes: ChildNode[] = [];
-const validBehaviors = ["auto", "instant", "smooth"];
-const resultEvent = new Event("result");
-const discoverEvent = new Event("discover");
-const attrEvent = new Map<string, Event>();
+const eventCache = new Map<string, Event>();
 
 /**
- * Core rendering loop that processes queued UI updates, payloads, and DOM
- * effects.
+ * Processes pending runtime work during an animation frame.
  *
- * @remarks
- * This is a perpetual loop driven by `requestAnimationFrame`.
- * It is responsible for keeping the UI state in sync with internal queues
- * and side-effect systems.
+ * Applies queued resets, one-time fetch removals, and render updates; resolves
+ * conditional state and references; performs scheduled scrolling; dispatches
+ * discovery and attribute-change events; reconciles SSE subscriptions; and
+ * restores focus when requested.
+ *
+ * Schedules the next frame after processing.
  */
-export const render = () => {
+const frame = () => {
   let el: Element | undefined;
-  let ownerElement: Element | undefined;
-  let otherElement: Element | undefined;
-  let responseXML: Document | null;
   let payload: RenderPayload | undefined;
+  let nodeCache: Set<Node>;
   let name: string;
-  let otherName: string;
-  let value: string | null;
-  let actions: string | null;
-  let actions2d: string[];
-  let patchParams: [Element, ChildNode[]] | undefined;
-  let patchBatch: [Element, ChildNode[]][];
-  let patcher: (node: Element, nodes: ChildNode[]) => void;
-  let nodes: ChildNode[];
-  let status: number;
-  let attr: Attr | null;
-  let inputValue: string | boolean | FileList | null;
-  let options: ScrollToOptions;
   let attrEventEntry: [Element, string] | undefined;
   let event: Event | undefined;
 
-  while ((el = popResettableElement())) {
+  while ((el = resetQueue.pop())) {
     el.reset?.();
   }
 
-  while ((el = popOneTimeElement())) {
-    writeAttribute(el, "on");
+  while ((el = onceQueue.pop())) {
+    attribute(el, "fetch", null);
   }
 
-  while ((payload = popRenderPayload())) {
-    ({ ownerElement, status, responseXML } = payload);
-    (ownerElement.isLoading = isElementLoading(ownerElement)) ||
-      (ownerElement.xhr = undefined);
-    markStateDirty();
-    if (status === 0) {
-      continue;
-    }
-    actions = ownerElement.getAttribute(
-      (ownerElement.isError = status > 399) ? "error" : "result",
-    );
-
-    patchBatch = [];
-    otherElement = undefined;
-    for (el of renderElements) {
-      hasToken(actions, el.getAttribute("render")) &&
-        patchBatch.push([
-          el,
-          responseXML ?
-            Array.from(
-              (otherElement ?
-                otherElement.cloneNode(true)
-              : (otherElement = responseXML.body)
-              ).childNodes,
-            )
-          : emptyChildNodes,
-        ]);
-    }
-
-    while ((patchParams = patchBatch.pop())) {
-      [el, nodes] = patchParams;
-      patcher =
-        patchers[el.getAttribute("position") as keyof typeof patchers] ??
-        patchers.replaceChildren;
-      addTransition(patcher, el, nodes) || patcher(el, nodes);
-    }
-
-    ownerElement.dispatchEvent(
-      ownerElement.isError ? failureEvent : resultEvent,
-    );
+  while ((payload = renderQueue.shift())) {
+    renderBatch(resolveRenderBatch(payload, (nodeCache ??= new Set())));
+    fireResult(payload);
   }
 
   startTransition();
@@ -125,37 +67,9 @@ export const render = () => {
   if (isStateDirty()) {
     clearStateDirty();
 
-    actions2d = [];
-    for (el of ifColonElements) {
-      !(el.checkValidity?.() ?? true) &&
-        (attr = el.getAttributeNode("if:invalid")) &&
-        actions2d.push(attr.value);
-
-      (inputValue = resolveValue(el)) &&
-        (!isFileList(inputValue) || inputValue.length) &&
-        (attr = el.getAttributeNode("if:value")) &&
-        actions2d.push(attr.value);
-
-      el.isIntersecting &&
-        (attr = el.getAttributeNode("if:intersects")) &&
-        actions2d.push(attr.value);
-
-      el.isLoading &&
-        (attr = el.getAttributeNode("if:loading")) &&
-        actions2d.push(attr.value);
-
-      el.isError &&
-        (attr = el.getAttributeNode("if:error")) &&
-        actions2d.push(attr.value);
-
-      el.isTimeout &&
-        (attr = el.getAttributeNode("if:timeout")) &&
-        actions2d.push(attr.value);
-    }
-    actions = actions2d.join(" ");
-
+    const actions = resolveStateActions();
     for (el of ifElements) {
-      hasToken(actions, el.getAttribute("if")) ?
+      hasToken(actions, attribute(el, "if")?.value) ?
         enableState(el)
       : disableState(el);
     }
@@ -163,53 +77,21 @@ export const render = () => {
 
   if (isRefDirty()) {
     clearRefDirty();
-
-    for (el of linkElements) {
-      for ({ name, value } of el.attributes) {
-        if (name.startsWith("link:")) {
-          name = name.slice(5);
-          for (otherElement of refElements) {
-            for ({
-              name: otherName,
-              value: actions,
-            } of otherElement.attributes) {
-              otherName.startsWith("ref:") &&
-                hasToken(actions, value) &&
-                writeAttribute(
-                  el,
-                  name,
-                  readLiveValue(otherElement, otherName.slice(4)),
-                );
-            }
-          }
-        }
-      }
-    }
+    syncReferences();
   }
 
-  while ((el = popScrollableElement())) {
-    options = {
-      behavior: ((
-        validBehaviors.includes((value = el.getAttribute("behavior"))!)
-      ) ?
-        value
-      : validBehaviors[0]) as ScrollBehavior,
-    };
-    writeScrollAxis(el, options, "top");
-    writeScrollAxis(el, options, "left");
-
-    ("top" in options || "left" in options) &&
-      (el.hasAttribute("relative") ? el.scrollBy(options) : el.scroll(options));
+  while ((el = scrollQueue.pop())) {
+    performScroll(el);
   }
 
-  while ((el = popDiscoverableElement())) {
+  while ((el = discoverQueue.pop())) {
     el.dispatchEvent(discoverEvent);
   }
 
-  while ((attrEventEntry = popAttrEventStack())) {
+  while ((attrEventEntry = attrEventQueue.pop())) {
     [el, name] = attrEventEntry;
-    event = attrEvent.get(name);
-    event || attrEvent.set(name, (event = new Event("attr:" + name)));
+    event = eventCache.get((name = `attr:${name}`));
+    event || eventCache.set(name, (event = new Event(name)));
     el.dispatchEvent(event);
   }
 
@@ -220,15 +102,13 @@ export const render = () => {
 
   if ((el = getFocusElement())) {
     clearFocusElement();
-
-    try {
-      // pretend the element supports this
-      // silent failures are ok and expected
-      status = (el as HTMLInputElement).value.length;
-      (el as HTMLInputElement).focus();
-      (el as HTMLInputElement).setSelectionRange(status, status);
-    } catch {}
+    attemptFocus(el);
   }
 
-  requestAnimationFrame(render);
+  render();
 };
+
+/**
+ * Schedules runtime processing on the next animation frame.
+ */
+export const render = () => requestAnimationFrame(frame);

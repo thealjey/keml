@@ -23,7 +23,7 @@ describe("traverseAttributes", () => {
     child.append(grandchild);
     root.append(child);
 
-    const context = {} as any;
+    const context = {} as AttrContext;
 
     traverseAttributes(1, [root], context);
 

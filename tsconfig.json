@@ -5,19 +5,15 @@
     "allowUnusedLabels": false,
     "checkJs": true,
     "exactOptionalPropertyTypes": true,
-    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "module": "nodenext",
-    "moduleResolution": "nodenext",
     "noEmit": true,
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,
     "noUncheckedIndexedAccess": true,
-    "noUncheckedSideEffectImports": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "strict": true,
-    "target": "esnext",
     "types": ["node"]
   },
-  "include": ["src/**/*", "bin/**/*"]
+  "include": ["src/**/*", "bin/**/*", "docs/**/*", "examples/**/*"]
 }

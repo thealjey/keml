@@ -1,0 +1,17 @@
+<button
+  type="button"
+  class="btn mb2"
+  on:click="requestStream"
+>
+  Get Streamed Results
+</button>
+
+<dl
+  class="dl"
+  fetch="requestStream"
+  multiplex="ignore"
+  href="/stream/poem"
+  result="streamResult"
+  render="streamResult"
+  position="append"
+></dl>

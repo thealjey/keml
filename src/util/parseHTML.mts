@@ -1,10 +1,10 @@
 const parser = new DOMParser();
 
 /**
- * Parses an HTML string into an HTMLDocument.
+ * Parses an HTML string into a new document.
  *
- * @param html - The HTML markup to parse.
- * @returns A document containing the parsed HTML.
+ * The returned document is separate from the current document and is not
+ * automatically inserted into the DOM.
  */
 export const parseHTML = (html: string) =>
   parser.parseFromString(html, "text/html");

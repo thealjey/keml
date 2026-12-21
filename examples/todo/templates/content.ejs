@@ -1,0 +1,87 @@
+<% if (totalCount) { %>
+<main class="main">
+  <div class="toggle-all-container">
+    <input
+      <% if (!activeCount) { %>
+      checked
+      <% } %>
+      class="toggle-all"
+      id="toggle-all"
+      name="completed"
+      fetch="toggleAll"
+      on:change="toggleAll"
+      on:success="updateTodos"
+      put="/"
+      type="checkbox"
+    />
+    <label
+      class="toggle-all-label<%= activeCount ? ' o-0' : '' %>"
+      for="toggle-all"
+    >
+      Mark all as complete
+    </label>
+  </div>
+  <ul class="todo-list">
+    <% for (const todo of routeTodos) { %>
+    <%- include("item", { ...todo, state: "view" }) %>
+    <% } %>
+  </ul>
+</main>
+<footer class="footer h2">
+  <span class="todo-count">
+    <%= activeCount %>
+    <%= activeCount == 1 ? "item" : "items" %>
+    left
+  </span>
+  <ul class="filters">
+    <li>
+      <a
+        <% if (route === "home") { %>
+        class="selected"
+        <% } %>
+        href="/"
+        on:click="filter-all"
+        navigate="filter-all"
+        navigate-method="pushState"
+      >
+        All
+      </a>
+    </li>
+    <li>
+      <a
+        <% if (route === "active") { %>
+        class="selected"
+        <% } %>
+        href="/active/"
+        on:click="filter-active"
+        navigate="filter-active"
+        navigate-method="pushState"
+      >
+        Active
+      </a>
+    </li>
+    <li>
+      <a
+        <% if (route === "completed") { %>
+        class="selected"
+        <% } %>
+        href="/completed/"
+        on:click="filter-completed"
+        navigate="filter-completed"
+        navigate-method="pushState"
+      >
+        Completed
+      </a>
+    </li>
+  </ul>
+  <button
+    class="clear-completed"
+    delete="/"
+    on:click="clearCompleted"
+    fetch="clearCompleted"
+    on:success="updateTodos"
+  >
+    Clear completed
+  </button>
+</footer>
+<% } %>
