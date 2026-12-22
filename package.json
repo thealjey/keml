@@ -64,5 +64,5 @@
     "prebuild": "depcruise --config bin/cycles.mjs 'src/**/*.mts'",
     "test": "NODE_ENV=test vitest run -c bin/test.mts"
   },
-  "version": "4.0.0"
+  "version": "4.0.1"
 }

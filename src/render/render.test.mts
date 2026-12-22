@@ -52,7 +52,6 @@ import {
   isStateDirty,
   markRefDirty,
   markStateDirty,
-  onceQueue,
   pushAttrEvent,
   renderQueue,
   resetQueue,
@@ -60,7 +59,6 @@ import {
   setFocusElement,
   setNeedsSse,
 } from "../data.mts";
-import { attribute } from "../util/attribute.mts";
 import { render } from "./render.mts";
 
 const frames: FrameRequestCallback[] = [];
@@ -85,7 +83,6 @@ describe("render", () => {
     for (const queue of [
       attrEventQueue,
       discoverQueue,
-      onceQueue,
       renderQueue,
       resetQueue,
       scrollQueue,
@@ -129,13 +126,13 @@ describe("render", () => {
     expect(reset).toHaveBeenCalledOnce();
   });
 
-  it("removes the fetch attribute from once elements", () => {
-    const el = element({ fetch: "request", once: "" });
-    onceQueue.push(el);
+  it("removes fetch from elements with the once attribute", () => {
+    const el = element({ once: "", fetch: "/test" });
+    renderQueue.push({ el } as any);
 
     runFrame();
 
-    expect(attribute(el, "fetch")).toBeNull();
+    expect(el.hasAttribute("fetch")).toBe(false);
   });
 
   it("resolves and renders each queued payload before firing its result", () => {

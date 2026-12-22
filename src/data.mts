@@ -34,7 +34,6 @@ export const timeoutEvent = new Event("timeout");
 
 export const attrEventQueue: [Element, string][] = [];
 export const discoverQueue: Element[] = [];
-export const onceQueue: Element[] = [];
 export const renderQueue: RenderPayload[] = [];
 export const resetQueue: Element[] = [];
 export const scrollQueue: Element[] = [];

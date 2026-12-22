@@ -1,5 +1,3 @@
-import { onceQueue } from "../data.mts";
-import { attribute } from "../util/attribute.mts";
 import { cancelDelay } from "./cancelDelay.mts";
 import { ResolverQueue } from "./ResolverQueue.mts";
 
@@ -12,8 +10,6 @@ import { ResolverQueue } from "./ResolverQueue.mts";
  */
 export const executeFetch = (el: Element) => {
   cancelDelay(el);
-  if (el.checkValidity?.() ?? true) {
-    attribute(el, "once") && onceQueue.push(el);
+  (el.checkValidity?.() ?? true) &&
     (el.resolverQueue ??= new ResolverQueue(el)).push();
-  }
 };

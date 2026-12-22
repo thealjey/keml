@@ -11,7 +11,6 @@ import {
   ifElements,
   isRefDirty,
   isStateDirty,
-  onceQueue,
   renderQueue,
   resetQueue,
   scrollQueue,
@@ -53,11 +52,8 @@ const frame = () => {
     el.reset?.();
   }
 
-  while ((el = onceQueue.pop())) {
-    attribute(el, "fetch", null);
-  }
-
   while ((payload = renderQueue.shift())) {
+    attribute(payload.el, "once") && attribute(payload.el, "fetch", null);
     renderBatch(resolveRenderBatch(payload, (nodeCache ??= new Set())));
     fireResult(payload);
   }

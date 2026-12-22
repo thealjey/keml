@@ -12,12 +12,10 @@ vi.mock("./ResolverQueue.mts", () => ({
   },
 }));
 
-import { onceQueue } from "../data.mts";
 import { executeFetch } from "./executeFetch.mts";
 
 describe("executeFetch", () => {
   beforeEach(() => {
-    onceQueue.length = 0;
     mocks.queues.length = 0;
   });
 
@@ -52,23 +50,6 @@ describe("executeFetch", () => {
 
     // @ts-ignore
     expect(el.resolverQueue.push).toHaveBeenCalledOnce();
-  });
-
-  it("adds an element with the once attribute to onceQueue", () => {
-    const el = document.createElement("div");
-    el.setAttribute("once", "");
-
-    executeFetch(el);
-
-    expect(onceQueue).toEqual([el]);
-  });
-
-  it("does not add an element without the once attribute to onceQueue", () => {
-    const el = document.createElement("div");
-
-    executeFetch(el);
-
-    expect(onceQueue).toEqual([]);
   });
 
   it("reuses an existing resolver queue", () => {
