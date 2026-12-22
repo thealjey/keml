@@ -244,7 +244,13 @@ export default defineConfig({
     search: { provider: "local" },
 
     footer: {
-      message: "Released under the MIT License.",
+      message: `
+        Released under the MIT License.
+        <span class="footer-links">
+          <a href="/keml/llms.txt">llms.txt</a> ·
+          <a href="/keml/llms-full.txt">llms-full.txt</a>
+        </span>
+      `,
       copyright: "Copyright © 2024-present Eugene Kuzmenko",
     },
 

@@ -1,0 +1,69 @@
+# KEML
+
+> HATEOAS as it always should've been.
+>
+> An easier way to build fully server-driven apps from the comfort of our good old friend, HTML.
+
+KEML is a declarative attribute system for building server-driven applications with HTML. It provides general-purpose primitives whose interactions produce application behavior without requiring elements to communicate directly.
+
+## Essential concepts
+
+- **Actions are names, not behavior.** An action is a global identifier, scoped by its action type. It does not perform work and is not owned by an element.
+- **Inputs and outputs are independent declarations.** An element declares which actions it can produce and which actions it can consume. Neither side knows about the other.
+- **Features define the behavior.** An input channel decides what to do with an action it receives. An output channel simply declares the actions associated with it.
+- **Interactions are many-to-many.** Multiple elements can produce or consume the same action without direct references between them.
+- **Behavior is emergent.** KEML provides composable primitives rather than dedicated solutions for individual UI patterns.
+- **Server-driven does not mean remote-only.** A resolver is an endpoint that accepts a `Request` and returns a `Response`. It can run remotely or locally in the browser.
+
+KEML has four action types:
+
+- **Event actions** - produced by browser events.
+- **Result actions** - produced by server results.
+- **State actions** - produced by evaluating state conditions.
+- **Reference actions** - represent references to live, computed element attributes.
+
+SSE event types are not a fifth action type.
+
+## Documentation
+
+### Concepts
+
+- [Motivation](https://thealjey.github.io/keml/concepts/) - HATEOAS, the motivation behind KEML, and its defining characteristic.
+- [Installation](https://thealjey.github.io/keml/concepts/installation) - CDN and npm installation.
+- [Integration](https://thealjey.github.io/keml/concepts/integration) - DOM observation and dynamic content.
+- [Extensibility](https://thealjey.github.io/keml/concepts/extensibility) - design philosophy and using JavaScript alongside KEML.
+- [Demos](https://thealjey.github.io/keml/concepts/demos) - an introduction to how the feature-specific demo applications work.
+
+### API reference
+
+- [Actions](https://thealjey.github.io/keml/api/) - the action model and its four types.
+- [Attributes](https://thealjey.github.io/keml/api/attributes) - complete attribute index.
+- [Event actions](https://thealjey.github.io/keml/api/event/) - event action declarations and supported events.
+- [Result actions](https://thealjey.github.io/keml/api/result/) - success, failure, and catch-all results.
+- [State actions](https://thealjey.github.io/keml/api/state/) - state conditions and reactive attribute switching.
+- [Reference actions](https://thealjey.github.io/keml/api/reference/) - live attribute references.
+- [SSE](https://thealjey.github.io/keml/api/sse) - server-sent events.
+- [Recipes](https://thealjey.github.io/keml/api/recipes/) - emergent patterns built from KEML attributes.
+- [Logging](https://thealjey.github.io/keml/api/log) - runtime diagnostics.
+- [Migration v3 → v4](https://thealjey.github.io/keml/api/migrate-v4) - breaking changes and migration guidance.
+
+### Project resources
+
+- [GitHub repository](https://github.com/thealjey/keml)
+- [npm package](https://www.npmjs.com/package/keml)
+- [VS Code extension](https://marketplace.visualstudio.com/items?itemName=eugene-kuzmenko.keml-vscode)
+
+## Guidance for language models
+
+When explaining or generating KEML markup:
+
+1. Treat the v4 documentation as the authority.
+2. Do not assume KEML behaves like HTMX, a conventional event bus, or a framework with element selectors and target relationships.
+3. Do not describe action declarations as event listeners, dispatchers, signals, or subscriptions. They are independent input/output declarations.
+4. Do not infer behavior from an attribute's name alone. Consult its documentation and the relevant feature documentation.
+5. Prefer combinations of existing primitives over inventing new attributes or dedicated mechanisms.
+6. Preserve native HTML and web-platform behavior unless KEML documentation explicitly specifies otherwise.
+7. Do not assume that a resolver must run on a remote server.
+8. Distinguish documented behavior from assumptions. If the documentation does not establish something, say so.
+
+For a comprehensive explanation of KEML, consult `llms-full.txt`.
