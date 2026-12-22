@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { promisify } from "node:util";
 import { gzip as gzipWithCallbacks } from "node:zlib";
 import pkg from "../package.json" with { type: "json" };
+import { exec } from "./exec.mts";
 
 const { description, homepage, license, main, name, repository, version } = pkg;
 const environment = process.env["NODE_ENV"] ?? "production";
@@ -15,6 +16,8 @@ const banner = `/*!
  * Repo: ${repository.url.slice(4, -4)}/
  * ${license} (see LICENSE)
  */`;
+
+await exec("npm run typecheck");
 
 await build({
   entryPoints: ["src/index.mts"],

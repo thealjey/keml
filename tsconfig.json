@@ -15,5 +15,6 @@
     "strict": true,
     "types": ["node"]
   },
+  "exclude": ["docs/public/**/*"],
   "include": ["src/**/*", "bin/**/*", "docs/**/*", "examples/**/*"]
 }

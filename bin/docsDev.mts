@@ -1,16 +1,5 @@
-import { spawn } from "node:child_process";
 import { watch } from "node:fs/promises";
-
-const exec = (command: string) =>
-  new Promise<void>((resolve, reject) =>
-    spawn(command, {
-      stdio: "inherit",
-      shell: true,
-      env: { ...process.env, NODE_ENV: "docs" },
-    })
-      .on("close", code => (code === 0 ? resolve : reject)())
-      .on("error", reject),
-  );
+import { exec } from "./exec.mts";
 
 let building = false;
 let pending = false;

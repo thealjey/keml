@@ -23,6 +23,7 @@
     "monaco-editor": "^0.56.0",
     "monaco-editor-vue": "^2.0.0",
     "prettier-plugin-ejs": "^1.0.4",
+    "typescript": "^7.1.2",
     "vitepress": "^2.0.0-alpha.21",
     "vitest": "^5.1.2",
     "vue3-tabs-component": "^1.4.0"
@@ -59,10 +60,11 @@
     "demo:todo": "node examples/todo/server.mts",
     "docs:build": "NODE_ENV=docs npm run build && vitepress build docs",
     "docs:deploy": "npm run docs:build && gh-pages -d docs/.vitepress/dist",
-    "docs:dev": "node bin/docsDev.mts",
+    "docs:dev": "NODE_ENV=docs node bin/docsDev.mts",
     "docs:preview": "vitepress preview docs",
     "prebuild": "depcruise --config bin/cycles.mjs 'src/**/*.mts'",
-    "test": "NODE_ENV=test vitest run -c bin/test.mts"
+    "test": "NODE_ENV=test vitest run -c bin/test.mts",
+    "typecheck": "tsc"
   },
   "version": "4.0.1"
 }
