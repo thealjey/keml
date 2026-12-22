@@ -1,7 +1,6 @@
 # ref:*
 
-As previously mentioned, `ref:<attribute>=""` attributes output reference
-actions.
+This is an output channel for reference actions that exposes references.
 
 Conceptually, given:
 
