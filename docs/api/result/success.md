@@ -1,5 +1,7 @@
 # success
 
+This is an output channel for result actions.
+
 When a successful result becomes available to an element it gets associated with
 every result action listed in the `success` and `result` attributes.
 

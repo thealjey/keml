@@ -4,6 +4,11 @@ Reference actions can be defined on any element with the following pattern:
 
 `ref:<attribute>="hello KEML"`
 
+This reads like the following:
+
+- define `hello` and `KEML` as actions of type `reference`
+- assign them to the output channel of `ref:<condition>`
+
 ---
 
 Reference actions can then be used with the following pattern:

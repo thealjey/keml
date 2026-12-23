@@ -9,6 +9,11 @@ patterns:
   code, or some other error occurred
 * `result="hello KEML"` - catch-all, regardless of success or failure
 
+This reads like the following:
+
+- define `hello` and `KEML` as actions of type `result`
+- assign them to their respective output channels
+
 ---
 
 Result actions can then be used with the following pattern:

@@ -4,6 +4,11 @@ State actions can be defined on any element with the following pattern:
 
 `if:<condition>="hello KEML"`
 
+This reads like the following:
+
+- define `hello` and `KEML` as actions of type `state`
+- assign them to the output channel of `if:<condition>`
+
 ---
 
 State actions can then be used with the following pattern:

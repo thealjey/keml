@@ -4,10 +4,6 @@ This is an input channel for event actions that handles the retrieval of
 results from server resolvers, which includes but is not limited to sending
 network requests.
 
-All XHR requests include an `X-Requested-With` header set to `XMLHttpRequest`,
-allowing the server to distinguish XHR requests from full page navigation when
-needed.
-
 KEML sets a permanent cookie named `tzo`, containing the browser's
 [timezone offset](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getTimezoneOffset).
 This happens after the first load of any page that includes the KEML runtime;
@@ -49,16 +45,6 @@ your browser.
 
 And if your application is "driven" by server endpoints, then it is a
 "server-driven" application, by definition.
-
-## result
-
-Even though this word may appear to be used interchangeably with response,
-the two are not equal in meaning.
-
-A response is a reply to a request, while a result can also arrive completely
-unprompted, such as through SSE.
-
-All responses are results, but not all results are responses.
 
 ---
 

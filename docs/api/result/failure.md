@@ -1,5 +1,7 @@
 # failure
 
+This is an output channel for result actions.
+
 When a failure result becomes available to an element it gets associated with
 every result action listed in the `failure` and `result` attributes.
 
