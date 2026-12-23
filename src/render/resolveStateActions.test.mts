@@ -1,82 +1,126 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../data.mts", () => ({ ifColonElements: new Set<Element>() }));
+const mocks = vi.hoisted(() => ({
+  elements: new Set<Element>(),
+  isValidEl: vi.fn(),
+  isTruthyEl: vi.fn(),
+}));
 
-import { ifColonElements } from "../data.mts";
+vi.mock("../data.mts", () => ({ ifColonElements: mocks.elements }));
+
+vi.mock("../util/isValidEl.mts", () => ({ isValidEl: mocks.isValidEl }));
+
+vi.mock("../util/isTruthyEl.mts", () => ({ isTruthyEl: mocks.isTruthyEl }));
+
 import { resolveStateActions } from "./resolveStateActions.mts";
 
 describe("resolveStateActions", () => {
   beforeEach(() => {
-    ifColonElements.clear();
+    mocks.elements.clear();
+    mocks.isValidEl.mockReset().mockReturnValue(true);
+    mocks.isTruthyEl.mockReset().mockReturnValue(false);
   });
 
-  it("collects all matching state actions in order", () => {
-    const el = document.createElement("input");
-    el.type = "checkbox";
-    el.checked = true;
+  afterEach(() => {
+    mocks.elements.clear();
+  });
 
-    vi.spyOn(el, "checkValidity").mockReturnValue(false);
+  it("returns an empty string when there are no registered elements", () => {
+    expect(resolveStateActions()).toBe("");
+  });
+
+  it("collects actions for all satisfied conditions", () => {
+    const el = document.createElement("div");
+
+    el.setAttribute("if:invalid", "invalid");
+    el.setAttribute("if:value", "value");
+    el.setAttribute("if:intersects", "intersects");
+    el.setAttribute("if:loading", "loading");
+    el.setAttribute("if:failure", "failure");
+    el.setAttribute("if:timeout", "timeout");
 
     Object.assign(el, {
       isIntersecting: true,
       resolverQueue: { isLoading: true, isFailure: true, isTimeout: true },
     });
 
-    for (const name of [
-      "if:invalid",
-      "if:value",
-      "if:intersects",
-      "if:loading",
-      "if:failure",
-      "if:timeout",
-    ]) {
-      el.setAttribute(name, name);
-    }
-
-    ifColonElements.add(el);
+    mocks.isValidEl.mockReturnValue(false);
+    mocks.isTruthyEl.mockReturnValue(true);
+    mocks.elements.add(el);
 
     expect(resolveStateActions()).toBe(
-      "if:invalid if:value if:intersects if:loading if:failure if:timeout",
+      "invalid value intersects loading failure timeout",
     );
   });
 
-  it("ignores conditions that are not satisfied", () => {
-    const el = document.createElement("input");
-    el.type = "checkbox";
-    el.checked = false;
+  it("ignores unsatisfied conditions", () => {
+    const el = document.createElement("div");
 
-    vi.spyOn(el, "checkValidity").mockReturnValue(true);
+    el.setAttribute("if:invalid", "invalid");
+    el.setAttribute("if:value", "value");
+    el.setAttribute("if:intersects", "intersects");
+    el.setAttribute("if:loading", "loading");
+    el.setAttribute("if:failure", "failure");
+    el.setAttribute("if:timeout", "timeout");
 
     Object.assign(el, {
       isIntersecting: false,
       resolverQueue: { isLoading: false, isFailure: false, isTimeout: false },
     });
 
-    ifColonElements.add(el);
+    mocks.elements.add(el);
 
     expect(resolveStateActions()).toBe("");
   });
 
-  it("ignores elements without optional state properties", () => {
-    ifColonElements.add(document.createElement("div"));
-
-    expect(resolveStateActions()).toBe("");
-  });
-
-  it("ignores satisfied conditions without corresponding attributes", () => {
-    const el = document.createElement("input");
-    el.type = "checkbox";
-    el.checked = true;
-
-    vi.spyOn(el, "checkValidity").mockReturnValue(false);
+  it("ignores conditions without corresponding attributes", () => {
+    const el = document.createElement("div");
 
     Object.assign(el, {
       isIntersecting: true,
       resolverQueue: { isLoading: true, isFailure: true, isTimeout: true },
     });
 
-    ifColonElements.add(el);
+    mocks.isTruthyEl.mockReturnValue(true);
+    mocks.elements.add(el);
 
     expect(resolveStateActions()).toBe("");
+  });
+
+  it("collects actions from multiple elements", () => {
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+
+    first.setAttribute("if:value", "first");
+    second.setAttribute("if:intersects", "second");
+
+    mocks.isTruthyEl.mockImplementation(el => el === first);
+
+    Object.assign(second, { isIntersecting: true });
+
+    mocks.elements.add(first);
+    mocks.elements.add(second);
+
+    expect(resolveStateActions()).toBe("first second");
+  });
+
+  it("preserves registration order and action order", () => {
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+
+    first.setAttribute("if:loading", "a");
+    first.setAttribute("if:failure", "b");
+    second.setAttribute("if:timeout", "c");
+
+    Object.assign(first, {
+      resolverQueue: { isLoading: true, isFailure: true },
+    });
+
+    Object.assign(second, { resolverQueue: { isTimeout: true } });
+
+    mocks.elements.add(first);
+    mocks.elements.add(second);
+
+    expect(resolveStateActions()).toBe("a b c");
   });
 });

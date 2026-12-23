@@ -1,6 +1,7 @@
 import { ifColonElements } from "../data.mts";
 import { attribute } from "../util/attribute.mts";
 import { isTruthyEl } from "../util/isTruthyEl.mts";
+import { isValidEl } from "../util/isValidEl.mts";
 
 /**
  * Collects the actions enabled by the current conditions of registered
@@ -17,7 +18,7 @@ export const resolveStateActions = () => {
   let attr: Attr | null | undefined;
 
   for (const el of ifColonElements) {
-    !(el.checkValidity?.() ?? true) &&
+    !isValidEl(el) &&
       (attr = attribute(el, "if:invalid")) &&
       actions2d.push(attr.value);
 

@@ -6,10 +6,13 @@
   },
   "cSpell.words": [
     "Bazinga",
+    "commandfor",
+    "formnovalidate",
     "HATEOAS",
     "HTMX",
     "keml",
     "Kuzmenko",
+    "novalidate",
     "renderable",
     "validatable"
   ],
@@ -35,9 +38,10 @@
   "files.insertFinalNewline": true,
   "files.trimFinalNewlines": true,
   "files.trimTrailingWhitespace": true,
-  "keml.languageIds": ["html", "markdown", "ejs"],
+  "keml.languageIds": ["html", "ejs"],
   "markdown.preview.scrollEditorWithPreview": false,
   "markdown.preview.scrollPreviewWithEditor": false,
+  "search.exclude": { "dist": true },
   "terminal.integrated.stickyScroll.enabled": false,
   "workbench.browser.openLocalhostLinks": false,
   "workbench.tree.enableStickyScroll": false

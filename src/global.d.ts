@@ -1,6 +1,8 @@
 /** Additional runtime properties attached to DOM elements. */
 interface Element {
   timeoutId: ReturnType<typeof setTimeout> | undefined;
+  noValidate: boolean;
+  formNoValidate: boolean;
   checkValidity?: () => boolean;
   resolverQueue?: {
     isLoading: boolean;

@@ -1,3 +1,4 @@
+import { isValidEl } from "../util/isValidEl.mts";
 import { cancelDelay } from "./cancelDelay.mts";
 import { ResolverQueue } from "./ResolverQueue.mts";
 
@@ -7,8 +8,8 @@ import { ResolverQueue } from "./ResolverQueue.mts";
  *
  * Cancels any pending delay before execution.
  */
-export const executeFetch = (el: Element) => {
+export const executeFetch = (el: Element, submitter?: Element | null) => {
   cancelDelay(el);
-  (el.checkValidity?.() ?? true) &&
+  isValidEl(el, submitter) &&
     (el.resolverQueue ??= new ResolverQueue(el)).push();
 };

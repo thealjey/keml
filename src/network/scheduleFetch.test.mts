@@ -1,93 +1,127 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./executeFetch.mts", () => ({ executeFetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  cancelDelay: vi.fn(),
+  executeFetch: vi.fn(),
+}));
 
-import { executeFetch } from "./executeFetch.mts";
+vi.mock("./cancelDelay.mts", () => ({ cancelDelay: mocks.cancelDelay }));
+
+vi.mock("./executeFetch.mts", () => ({ executeFetch: mocks.executeFetch }));
+
 import { scheduleFetch } from "./scheduleFetch.mts";
 
 describe("scheduleFetch", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(executeFetch).mockClear();
+    vi.clearAllMocks();
+
+    mocks.cancelDelay.mockImplementation(el => {
+      clearTimeout(el.timeoutId);
+    });
   });
 
   afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
-  it("debounces execution by resetting the pending delay", () => {
+  it("executes immediately without rate-limiting attributes", () => {
+    const el = document.createElement("div");
+    const submitter = document.createElement("button");
+
+    scheduleFetch(el, submitter);
+
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(el, submitter);
+    expect(mocks.cancelDelay).not.toHaveBeenCalled();
+  });
+
+  it("debounces execution", () => {
     const el = document.createElement("div");
     el.setAttribute("debounce", "100");
 
-    const previous = setTimeout(() => {}, 200);
-    el.timeoutId = previous;
-
     scheduleFetch(el);
 
-    const scheduled = el.timeoutId;
-
-    expect(scheduled).not.toBe(previous);
-    expect(vi.getTimerCount()).toBe(1);
+    expect(mocks.cancelDelay).toHaveBeenCalledExactlyOnceWith(el);
+    expect(mocks.executeFetch).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(99);
-    expect(executeFetch).not.toHaveBeenCalled();
+    expect(mocks.executeFetch).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(1);
-    expect(executeFetch).toHaveBeenCalledOnce();
-    expect(executeFetch).toHaveBeenCalledWith(el);
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(el, undefined);
   });
 
-  it("throttles execution when no delay is pending", () => {
+  it("replaces a pending debounced execution", () => {
     const el = document.createElement("div");
-    el.setAttribute("throttle", "100");
+    const firstSubmitter = document.createElement("button");
+    const secondSubmitter = document.createElement("button");
 
-    scheduleFetch(el);
+    el.setAttribute("debounce", "100");
 
-    const scheduled = el.timeoutId;
+    scheduleFetch(el, firstSubmitter);
+    scheduleFetch(el, secondSubmitter);
 
-    expect(scheduled).toBeDefined();
+    expect(mocks.cancelDelay).toHaveBeenCalledTimes(2);
 
     vi.advanceTimersByTime(100);
 
-    expect(executeFetch).toHaveBeenCalledOnce();
-    expect(executeFetch).toHaveBeenCalledWith(el);
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(
+      el,
+      secondSubmitter,
+    );
   });
 
-  it("does not schedule another throttle while a delay is pending", () => {
+  it("throttles execution", () => {
     const el = document.createElement("div");
+    const submitter = document.createElement("button");
+
     el.setAttribute("throttle", "100");
 
-    const previous = setTimeout(() => {}, 200);
-    el.timeoutId = previous;
+    scheduleFetch(el, submitter);
 
-    scheduleFetch(el);
+    expect(mocks.executeFetch).not.toHaveBeenCalled();
+    expect(el.timeoutId).toBeDefined();
 
-    expect(el.timeoutId).toBe(previous);
-    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(100);
+
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(el, submitter);
   });
 
-  it("executes immediately when neither debounce nor throttle is configured", () => {
+  it("does not replace a pending throttled execution", () => {
     const el = document.createElement("div");
+    const firstSubmitter = document.createElement("button");
+    const secondSubmitter = document.createElement("button");
 
-    scheduleFetch(el);
+    el.setAttribute("throttle", "100");
 
-    expect(executeFetch).toHaveBeenCalledOnce();
-    expect(executeFetch).toHaveBeenCalledWith(el);
-    expect(vi.getTimerCount()).toBe(0);
+    scheduleFetch(el, firstSubmitter);
+    const timeoutId = el.timeoutId;
+
+    scheduleFetch(el, secondSubmitter);
+
+    expect(el.timeoutId).toBe(timeoutId);
+
+    vi.advanceTimersByTime(100);
+
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(
+      el,
+      firstSubmitter,
+    );
   });
 
-  it("prioritizes debounce when both attributes are present", () => {
+  it("prefers debounce when both attributes are present", () => {
     const el = document.createElement("div");
+
     el.setAttribute("debounce", "100");
     el.setAttribute("throttle", "200");
 
     scheduleFetch(el);
 
-    expect(vi.getTimerCount()).toBe(1);
+    expect(mocks.cancelDelay).toHaveBeenCalledExactlyOnceWith(el);
 
     vi.advanceTimersByTime(100);
 
-    expect(executeFetch).toHaveBeenCalledOnce();
-    expect(executeFetch).toHaveBeenCalledWith(el);
+    expect(mocks.executeFetch).toHaveBeenCalledExactlyOnceWith(el, undefined);
   });
 });

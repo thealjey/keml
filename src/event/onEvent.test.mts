@@ -7,16 +7,22 @@ const mocks = vi.hoisted(() => ({
   navigateElements: new Set<Element>(),
   resetElements: new Set<Element>(),
   scrollElements: new Set<Element>(),
-  resetQueue: [] as Element[],
-  scrollQueue: [] as Element[],
+
+  resetQueue: {},
+  scrollQueue: {},
+
   abortQueue: vi.fn(),
   cancelDelay: vi.fn(),
-  executeNavigate: vi.fn(),
   scheduleFetch: vi.fn(),
+  executeNavigate: vi.fn(),
+  resetHandler: vi.fn(),
+  scrollHandler: vi.fn(),
+
+  log: vi.fn(),
+  matchesObject: vi.fn(),
 }));
 
-vi.mock("../data.mts", async importOriginal => ({
-  ...(await importOriginal<typeof import("../data.mts")>()),
+vi.mock("../data.mts", () => ({
   abortElements: mocks.abortElements,
   cancelElements: mocks.cancelElements,
   fetchElements: mocks.fetchElements,
@@ -33,17 +39,39 @@ vi.mock("../network/cancelDelay.mts", () => ({
   cancelDelay: mocks.cancelDelay,
 }));
 
-vi.mock("../network/executeNavigate.mts", () => ({
-  executeNavigate: mocks.executeNavigate,
-}));
-
 vi.mock("../network/scheduleFetch.mts", () => ({
   scheduleFetch: mocks.scheduleFetch,
 }));
 
+vi.mock("../network/executeNavigate.mts", () => ({
+  executeNavigate: mocks.executeNavigate,
+}));
+
+vi.mock("../util/bind.mts", () => ({
+  push: (queue: object) =>
+    queue === mocks.resetQueue ? mocks.resetHandler : mocks.scrollHandler,
+}));
+
+vi.mock("../util/log.mts", () => ({ log: mocks.log }));
+
+vi.mock("../util/matchesObject.mts", () => ({
+  matchesObject: mocks.matchesObject,
+}));
+
 import { onEvent } from "./onEvent.mts";
 
-const element = (attributes: Record<string, string> = {}) => {
+const createEvent = (target: Element, submitter?: Element | null) =>
+  ({
+    target,
+    type: "click",
+    submitter,
+    preventDefault: vi.fn(),
+  }) as unknown as Event & {
+    preventDefault: ReturnType<typeof vi.fn>;
+    submitter?: Element | null;
+  };
+
+const createElement = (attributes: Record<string, string> = {}) => {
   const el = document.createElement("div");
 
   for (const [name, value] of Object.entries(attributes)) {
@@ -53,18 +81,11 @@ const element = (attributes: Record<string, string> = {}) => {
   return el;
 };
 
-const fire = (
-  target: EventTarget | null,
-  type = "click",
-  preventDefault = vi.fn(),
-) => {
-  onEvent({ target, type, preventDefault } as unknown as Event);
-  return preventDefault;
-};
-
 describe("onEvent", () => {
   beforeEach(() => {
-    for (const set of [
+    vi.clearAllMocks();
+
+    for (const elements of [
       mocks.abortElements,
       mocks.cancelElements,
       mocks.fetchElements,
@@ -72,111 +93,189 @@ describe("onEvent", () => {
       mocks.resetElements,
       mocks.scrollElements,
     ]) {
-      set.clear();
+      elements.clear();
     }
 
-    mocks.resetQueue.length = 0;
-    mocks.scrollQueue.length = 0;
-
-    mocks.abortQueue.mockClear();
-    mocks.cancelDelay.mockClear();
-    mocks.executeNavigate.mockClear();
-    mocks.scheduleFetch.mockClear();
+    mocks.matchesObject.mockReturnValue(true);
   });
 
-  it("does nothing when no ancestor declares the event action", () => {
-    expect(fire(element())).not.toHaveBeenCalled();
+  it("ignores events without a matching on attribute", () => {
+    const event = createEvent(createElement());
+
+    onEvent(event);
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(mocks.abortQueue).not.toHaveBeenCalled();
+    expect(mocks.cancelDelay).not.toHaveBeenCalled();
+    expect(mocks.scheduleFetch).not.toHaveBeenCalled();
+    expect(mocks.executeNavigate).not.toHaveBeenCalled();
+    expect(mocks.resetHandler).not.toHaveBeenCalled();
+    expect(mocks.scrollHandler).not.toHaveBeenCalled();
   });
 
-  it("finds the nearest ancestor declaring the event action", () => {
-    const parent = element({ "on:click": "fetch" });
-    const child = element();
+  it("finds the nearest ancestor with a matching on attribute", () => {
+    const parent = createElement({ "on:click": "fetch" });
+    const child = createElement();
+
     parent.append(child);
 
-    const action = element({ fetch: "fetch" });
-    mocks.fetchElements.add(action);
+    const fetchEl = createElement({ fetch: "fetch" });
+    mocks.fetchElements.add(fetchEl);
 
-    fire(child);
+    const event = createEvent(child);
 
-    expect(mocks.scheduleFetch).toHaveBeenCalledWith(action);
+    onEvent(event);
+
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, undefined);
   });
 
-  it("stops when the event modifier does not match", () => {
-    const el = element({
-      "on:click": "fetch",
-      "event:click": 'type === "submit"',
-    });
-    const action = element({ fetch: "fetch" });
-    mocks.fetchElements.add(action);
+  it("prevents the default behavior unless allow is present", () => {
+    const event = createEvent(createElement({ "on:click": "" }));
 
-    const preventDefault = fire(el);
+    onEvent(event);
 
-    expect(preventDefault).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it("does not prevent the default behavior when allow is present", () => {
+    const event = createEvent(
+      createElement({ "on:click": "", "allow:click": "" }),
+    );
+
+    onEvent(event);
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("executes actions even when allow is present", () => {
+    const el = createElement({ "on:click": "fetch", "allow:click": "" });
+    const fetchEl = createElement({ fetch: "fetch" });
+    mocks.fetchElements.add(fetchEl);
+
+    const event = createEvent(el);
+
+    onEvent(event);
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, undefined);
+  });
+
+  it("stops processing when the event modifier does not match", () => {
+    const el = createElement({ "on:click": "fetch", "event:click": "button" });
+    const fetchEl = createElement({ fetch: "fetch" });
+    mocks.fetchElements.add(fetchEl);
+    mocks.matchesObject.mockReturnValue(false);
+
+    const event = createEvent(el);
+
+    onEvent(event);
+
+    expect(mocks.matchesObject).toHaveBeenCalledOnce();
+    expect(mocks.log).toHaveBeenCalledOnce();
+    expect(event.preventDefault).not.toHaveBeenCalled();
     expect(mocks.scheduleFetch).not.toHaveBeenCalled();
   });
 
-  it("prevents the default action when allow is absent", () => {
-    const preventDefault = fire(element({ "on:click": "fetch" }));
+  it("processes actions when the event modifier matches", () => {
+    const el = createElement({ "on:click": "fetch", "event:click": "button" });
+    const fetchEl = createElement({ fetch: "fetch" });
+    mocks.fetchElements.add(fetchEl);
 
-    expect(preventDefault).toHaveBeenCalledOnce();
+    const event = createEvent(el);
+
+    onEvent(event);
+
+    expect(mocks.matchesObject).toHaveBeenCalledOnce();
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, undefined);
   });
 
-  it("allows the default action when allow is present", () => {
-    const preventDefault = fire(
-      element({ "on:click": "fetch", "allow:click": "" }),
-    );
-
-    expect(preventDefault).not.toHaveBeenCalled();
-  });
-
-  it("dispatches every matching behavior", () => {
-    const el = element({
+  it("dispatches all matching actions", () => {
+    const el = createElement({
       "on:click": "abort cancel fetch navigate reset scroll",
     });
 
-    const abort = element({ abort: "abort" });
-    const cancel = element({ cancel: "cancel" });
-    const fetch = element({ fetch: "fetch" });
-    const navigate = element({ navigate: "navigate" });
-    const reset = element({ reset: "reset" });
-    const scroll = element({ scroll: "scroll" });
+    const abortEl = createElement({ abort: "abort" });
+    const cancelEl = createElement({ cancel: "cancel" });
+    const fetchEl = createElement({ fetch: "fetch" });
+    const navigateEl = createElement({ navigate: "navigate" });
+    const resetEl = createElement({ reset: "reset" });
+    const scrollEl = createElement({ scroll: "scroll" });
 
-    mocks.abortElements.add(abort);
-    mocks.cancelElements.add(cancel);
-    mocks.fetchElements.add(fetch);
-    mocks.navigateElements.add(navigate);
-    mocks.resetElements.add(reset);
-    mocks.scrollElements.add(scroll);
+    mocks.abortElements.add(abortEl);
+    mocks.cancelElements.add(cancelEl);
+    mocks.fetchElements.add(fetchEl);
+    mocks.navigateElements.add(navigateEl);
+    mocks.resetElements.add(resetEl);
+    mocks.scrollElements.add(scrollEl);
 
-    fire(el);
+    onEvent(createEvent(el));
 
-    expect(mocks.abortQueue).toHaveBeenCalledWith(abort);
-    expect(mocks.cancelDelay).toHaveBeenCalledWith(cancel);
-    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetch);
-    expect(mocks.executeNavigate).toHaveBeenCalledWith(navigate);
-    expect(mocks.resetQueue).toEqual([reset]);
-    expect(mocks.scrollQueue).toEqual([scroll]);
+    expect(mocks.abortQueue).toHaveBeenCalledOnce();
+    expect(mocks.abortQueue).toHaveBeenCalledWith(abortEl, undefined);
+
+    expect(mocks.cancelDelay).toHaveBeenCalledOnce();
+    expect(mocks.cancelDelay).toHaveBeenCalledWith(cancelEl, undefined);
+
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, undefined);
+
+    expect(mocks.executeNavigate).toHaveBeenCalledOnce();
+    expect(mocks.executeNavigate).toHaveBeenCalledWith(navigateEl, undefined);
+
+    expect(mocks.resetHandler).toHaveBeenCalledOnce();
+    expect(mocks.resetHandler).toHaveBeenCalledWith(resetEl);
+
+    expect(mocks.scrollHandler).toHaveBeenCalledOnce();
+    expect(mocks.scrollHandler).toHaveBeenCalledWith(scrollEl);
   });
 
-  it("does not dispatch actions whose tokens are absent", () => {
-    const el = element({ "on:click": "fetching" });
-    mocks.fetchElements.add(element({ fetch: "fetch" }));
+  it("passes the submitter to behavior handlers", () => {
+    const el = createElement({ "on:click": "abort cancel fetch navigate" });
+    const submitter = createElement();
 
-    fire(el);
+    const abortEl = createElement({ abort: "abort" });
+    const cancelEl = createElement({ cancel: "cancel" });
+    const fetchEl = createElement({ fetch: "fetch" });
+    const navigateEl = createElement({ navigate: "navigate" });
 
-    expect(mocks.scheduleFetch).not.toHaveBeenCalled();
+    mocks.abortElements.add(abortEl);
+    mocks.cancelElements.add(cancelEl);
+    mocks.fetchElements.add(fetchEl);
+    mocks.navigateElements.add(navigateEl);
+
+    onEvent(createEvent(el, submitter));
+
+    expect(mocks.abortQueue).toHaveBeenCalledOnce();
+    expect(mocks.abortQueue).toHaveBeenCalledWith(abortEl, submitter);
+
+    expect(mocks.cancelDelay).toHaveBeenCalledOnce();
+    expect(mocks.cancelDelay).toHaveBeenCalledWith(cancelEl, submitter);
+
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, submitter);
+
+    expect(mocks.executeNavigate).toHaveBeenCalledOnce();
+    expect(mocks.executeNavigate).toHaveBeenCalledWith(navigateEl, submitter);
   });
 
-  it("dispatches actions when the event modifier matches", () => {
-    const el = element({
-      "on:click": "fetch",
-      "event:click": 'type === "click"',
-    });
-    const action = element({ fetch: "fetch" });
-    mocks.fetchElements.add(action);
+  it("ignores actions not declared by the event attribute", () => {
+    const el = createElement({ "on:click": "fetch" });
 
-    fire(el);
+    const abortEl = createElement({ abort: "abort" });
+    const fetchEl = createElement({ fetch: "fetch" });
 
-    expect(mocks.scheduleFetch).toHaveBeenCalledWith(action);
+    mocks.abortElements.add(abortEl);
+    mocks.fetchElements.add(fetchEl);
+
+    onEvent(createEvent(el));
+
+    expect(mocks.abortQueue).not.toHaveBeenCalled();
+    expect(mocks.scheduleFetch).toHaveBeenCalledOnce();
+    expect(mocks.scheduleFetch).toHaveBeenCalledWith(fetchEl, undefined);
   });
 });

@@ -19,7 +19,7 @@
     "esbuild-wasm": "^0.28.2",
     "gh-pages": "^6.3.0",
     "happy-dom": "^21.0.4",
-    "hono": "^5.0.4",
+    "hono": "^5.0.5",
     "monaco-editor": "^0.56.0",
     "monaco-editor-vue": "^2.0.0",
     "prettier-plugin-ejs": "^1.0.4",
@@ -66,5 +66,5 @@
     "test": "NODE_ENV=test vitest run -c bin/test.mts",
     "typecheck": "tsc"
   },
-  "version": "4.0.1"
+  "version": "4.0.2"
 }

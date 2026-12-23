@@ -11,15 +11,15 @@ import { executeFetch } from "./executeFetch.mts";
  * execution only when none is already pending. Without either attribute,
  * executes the fetch immediately.
  */
-export const scheduleFetch = (el: Element) => {
+export const scheduleFetch = (el: Element, submitter?: Element | null) => {
   let attr;
 
   if ((attr = attribute(el, "debounce"))) {
     cancelDelay(el);
-    el.timeoutId = setTimeout(executeFetch, +attr.value, el);
+    el.timeoutId = setTimeout(executeFetch, +attr.value, el, submitter);
   } else if ((attr = attribute(el, "throttle"))) {
-    el.timeoutId ??= setTimeout(executeFetch, +attr.value, el);
+    el.timeoutId ??= setTimeout(executeFetch, +attr.value, el, submitter);
   } else {
-    executeFetch(el);
+    executeFetch(el, submitter);
   }
 };

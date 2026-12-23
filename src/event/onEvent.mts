@@ -17,14 +17,15 @@ import { push } from "../util/bind.mts";
 import { hasToken } from "../util/hasToken.mts";
 import { log } from "../util/log.mts";
 import { matchesObject } from "../util/matchesObject.mts";
+import { unary } from "../util/unary.mts";
 
 const eventInBehavior = [
   [abortElements, "abort", abortQueue],
   [cancelElements, "cancel", cancelDelay],
   [fetchElements, "fetch", scheduleFetch],
   [navigateElements, "navigate", executeNavigate],
-  [resetElements, "reset", push(resetQueue)],
-  [scrollElements, "scroll", push(scrollQueue)],
+  [resetElements, "reset", unary(push(resetQueue))],
+  [scrollElements, "scroll", unary(push(scrollQueue))],
 ] as const;
 
 /**
@@ -41,7 +42,7 @@ const eventInBehavior = [
  * whose corresponding attributes contain those actions.
  */
 export const onEvent: EventListener = event => {
-  const { target, type } = event;
+  const { target, type, submitter } = event as SubmitEvent;
   const attrName = `on:${type}`;
   let el = target as Element | null;
   let attr, value, actions, match;
@@ -65,7 +66,7 @@ export const onEvent: EventListener = event => {
 
     for (const [elements, name, handler] of eventInBehavior) {
       for (el of elements) {
-        hasToken(actions, attribute(el, name)?.value) && handler(el);
+        hasToken(actions, attribute(el, name)?.value) && handler(el, submitter);
       }
     }
   }

@@ -34,24 +34,6 @@ describe("executeFetch", () => {
     vi.useRealTimers();
   });
 
-  it("does not execute an invalid element", () => {
-    const el = document.createElement("form");
-    el.checkValidity = vi.fn(() => false);
-
-    executeFetch(el);
-
-    expect(mocks.queues).toHaveLength(0);
-  });
-
-  it("executes an element without a checkValidity method", () => {
-    const el = document.createElement("div");
-
-    executeFetch(el);
-
-    // @ts-ignore
-    expect(el.resolverQueue.push).toHaveBeenCalledOnce();
-  });
-
   it("reuses an existing resolver queue", () => {
     const el = document.createElement("div");
     const queue = { push: vi.fn() };
