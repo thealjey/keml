@@ -1,0 +1,1 @@
+import{at as e,ot as t,r,xt as n}from"./chunks/framework.CL6qfBLL.js";var i=JSON.parse(`{"title":"Demos","description":"","frontmatter":{},"headers":[],"relativePath":"concepts/demos.md","filePath":"concepts/demos.md"}`),a=r({name:`concepts/demos.md`},[[`render`,function(r,i,a,o,s,c){return n(),e(`div`,null,[...i[0]||=[t("",8)]])}]]);export{i as __pageData,a as default};

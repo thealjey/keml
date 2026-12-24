@@ -1,0 +1,1 @@
+import{at as e,ot as t,r,xt as n}from"./chunks/framework.CL6qfBLL.js";var i=JSON.parse(`{"title":"News","description":"","frontmatter":{},"headers":[],"relativePath":"news.md","filePath":"news.md"}`),a=r({name:`news.md`},[[`render`,function(r,i,a,o,s,c){return n(),e(`div`,null,[...i[0]||=[t("",57)]])}]]);export{i as __pageData,a as default};

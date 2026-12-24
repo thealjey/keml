@@ -1,0 +1,1 @@
+import{at as e,ot as t,r,xt as n}from"./chunks/framework.CL6qfBLL.js";var i=JSON.parse(`{"title":"Motivation","description":"","frontmatter":{},"headers":[],"relativePath":"concepts/index.md","filePath":"concepts/index.md"}`),a=r({name:`concepts/index.md`},[[`render`,function(r,i,a,o,s,c){return n(),e(`div`,null,[...i[0]||=[t("",18)]])}]]);export{i as __pageData,a as default};

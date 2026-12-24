@@ -1,0 +1,1 @@
+import{at as e,ot as t,r,xt as n}from"./chunks/framework.CL6qfBLL.js";var i=JSON.parse(`{"title":"Attributes","description":"","frontmatter":{},"headers":[],"relativePath":"api/attributes.md","filePath":"api/attributes.md"}`),a=r({name:`api/attributes.md`},[[`render`,function(r,i,a,o,s,c){return n(),e(`div`,null,[...i[0]||=[t("",2)]])}]]);export{i as __pageData,a as default};
