@@ -33,10 +33,10 @@ export class K_FormData extends FormData {
 
       form = internalForm;
     }
+    forms.push(form);
 
     super(form);
 
-    traverseAttributes(MutationType.SERIALIZE, [form], { formData: this });
     traverseAttributes(MutationType.SERIALIZE, forms, { formData: this });
   }
 }
