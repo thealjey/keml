@@ -14,12 +14,29 @@ const internalForm = document.createElement("form");
  */
 export class K_FormData extends FormData {
   constructor(el: Element) {
-    super(
-      el instanceof HTMLFormElement ? el : (
-        (internalForm.replaceChildren(el.cloneNode(true)), internalForm)
-      ),
-    );
+    let form: HTMLFormElement,
+      child: HTMLFormElement,
+      forms: HTMLFormElement[] = [],
+      clone: Element;
 
-    traverseAttributes(MutationType.SERIALIZE, [el], { formData: this });
+    if (el instanceof HTMLFormElement) {
+      form = el;
+    } else {
+      clone = el.cloneNode(true);
+
+      for (child of clone.querySelectorAll("form")) {
+        forms.push(child);
+        child.replaceWith(...child.childNodes);
+      }
+
+      internalForm.replaceChildren(clone);
+
+      form = internalForm;
+    }
+
+    super(form);
+
+    traverseAttributes(MutationType.SERIALIZE, [form], { formData: this });
+    traverseAttributes(MutationType.SERIALIZE, forms, { formData: this });
   }
 }

@@ -231,6 +231,7 @@ export default defineConfig({
           link: "/api/recipes/",
           items: [
             { text: "Confirmation", link: "/api/recipes/confirmation" },
+            { text: "Prompt", link: "/api/recipes/prompt" },
             { text: "Polling", link: "/api/recipes/polling" },
             { text: "Chart", link: "/api/recipes/chart" },
             { text: "Virtualization", link: "/api/recipes/virtualization" },

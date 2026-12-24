@@ -6,7 +6,7 @@
 _An easier way to build fully server-driven apps from the comfort of our good
 old friend, HTML._
 
-![min+gzip](https://img.shields.io/badge/min%2Bgzip-7.2kb-green)
+![min+gzip](https://img.shields.io/badge/min%2Bgzip-7.3kb-green)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![npm](https://img.shields.io/npm/v/keml)
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://thealjey.github.io/keml/)

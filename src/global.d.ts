@@ -17,6 +17,10 @@ interface Element {
   isIntersecting: boolean;
 }
 
+interface Node {
+  cloneNode(subtree?: boolean): this;
+}
+
 /** Additional properties and methods exposed on the browser window. */
 interface Window {
   [key: symbol]: boolean;

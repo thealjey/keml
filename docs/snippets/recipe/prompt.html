@@ -1,0 +1,55 @@
+<p>
+  The dialog is now handling the request because it needs access to its own form
+  data.
+</p>
+
+<button
+  commandfor="prompt-dialog"
+  command="show-modal"
+  class="btn"
+>
+  Save
+</button>
+
+<dialog
+  id="prompt-dialog"
+  class="br3 pa3 shadow-2 w-100 mw5 ba fixed inset-0 ma-auto"
+  on:submit="promptSave resetPrompt"
+  event:submit="submitter.value == 'send'"
+  allow:submit
+  fetch="promptSave"
+  src="/recipe/prompt"
+  result="promptSaveResult"
+>
+  <form
+    method="dialog"
+    reset="resetPrompt"
+  >
+    <h4>Wassup?</h4>
+    <input
+      type="text"
+      name="message"
+      class="input"
+      placeholder="Message..."
+      required
+      autocomplete="off"
+      autofocus
+    />
+    <div class="flex justify-start flex-row-reverse mt3">
+      <button
+        value="send"
+        class="btn ml2"
+      >
+        Send
+      </button>
+      <button
+        formnovalidate
+        class="btn"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<div render="promptSaveResult"></div>
