@@ -29,8 +29,6 @@ export const addEventListener = (
     (window.fireNavigate = listener as () => void)
   : globalThis.addEventListener(type, listener, options);
 
-export { ResolverSource as EventSource } from "../src/network/ResolverSource.mts";
-
 const marker = Symbol.for("keml.docs.baseURI");
 
 if (!(marker in Node.prototype)) {

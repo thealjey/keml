@@ -19,7 +19,7 @@ const timeException = new DOMException("Timeout", "TimeoutError");
 const abortException = new DOMException("Abort", "AbortError");
 const nullResolver = () => new Response();
 const blankResolver = () => new Response("");
-let remoteResolver: Resolver;
+const remoteResolver = fetch.bind(globalThis);
 
 /**
  * Represents a URL constructed from an element's attributes.
@@ -76,9 +76,8 @@ export class K_URL extends URL {
     } else if (this.protocol === "about:" && pathname === "blank") {
       this._resolver = blankResolver;
     } else {
-      this._resolver =
-        remoteResolver ?? (remoteResolver = fetch.bind(globalThis));
-      this.isRemote = true;
+      this._resolver = remoteResolver;
+      this.isRemote = process.env["NODE_ENV"] === "production";
     }
 
     this.pathname =

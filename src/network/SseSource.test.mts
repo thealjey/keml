@@ -271,6 +271,7 @@ describe("SseSource", () => {
 
   it("uses native EventSource for remote URLs", () => {
     const url = createURL(true);
+    url.isRemote = true;
 
     const source = new SseSource(
       url,

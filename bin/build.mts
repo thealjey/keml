@@ -20,13 +20,14 @@ const banner = `/*!
 await exec("npm run typecheck");
 
 await build({
-  entryPoints: ["src/index.mts"],
+  banner: { js: banner },
   bundle: true,
-  minify: true,
-  outfile: environment === "docs" ? `docs/public/${main}` : main,
+  define: { "process.env.NODE_ENV": JSON.stringify(environment) },
+  entryPoints: ["src/index.mts"],
   inject: environment === "docs" ? ["docs/inject.mts"] : [],
   logLevel: "info",
-  banner: { js: banner },
+  minify: true,
+  outfile: environment === "docs" ? `docs/public/${main}` : main,
 });
 
 if (environment === "production") {
