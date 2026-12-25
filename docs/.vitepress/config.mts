@@ -260,6 +260,7 @@ export default defineConfig({
 
   vite: {
     optimizeDeps: { exclude: ["monaco-editor"] },
+    build: { chunkSizeWarningLimit: 3000 },
     resolve: {
       alias: {
         "monaco-editor/min/vs/editor/editor.main.css": fileURLToPath(
