@@ -55,4 +55,24 @@ describe("onDragOver", () => {
     expect(mocks.findDropZone).toHaveBeenCalledWith(target);
     expect(preventDefault).toHaveBeenCalledOnce();
   });
+
+  it("sets dataTransfer.dropEffect from the dropzone", () => {
+    const el = { allowedDrop: true, dropEffect: "move" };
+    const dataTransfer = { dropEffect: "copy" } as DataTransfer;
+    mocks.findDropZone.mockReturnValue(el);
+
+    onDragOver({ ...createEvent(dataTransfer), dataTransfer });
+
+    expect(dataTransfer.dropEffect).toBe("move");
+  });
+
+  it("preserves dataTransfer.dropEffect when the dropzone has no dropEffect", () => {
+    const el = { allowedDrop: true };
+    const dataTransfer = { dropEffect: "copy" } as DataTransfer;
+    mocks.findDropZone.mockReturnValue(el);
+
+    onDragOver({ ...createEvent(dataTransfer), dataTransfer });
+
+    expect(dataTransfer.dropEffect).toBe("copy");
+  });
 });

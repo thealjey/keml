@@ -19,6 +19,7 @@ interface Element {
   isDragOver: boolean;
   isDropping: boolean;
   allowedDrop: boolean;
+  dropEffect: DataTransfer["dropEffect"] | undefined;
   formTransferItems: { setData(list: DataTransferItemList): Promise<void[]> };
 }
 

@@ -11,12 +11,21 @@ import { findDropZone } from "../util/findDropZone.mts";
  * If the dropzone has an `if:dropping` attribute, marks the state as dirty
  * so dependent attributes can be re-evaluated.
  */
-export const onDragLeave = ({ target, dataTransfer }: DragEvent) => {
+export const onDragLeave = ({
+  target,
+  dataTransfer,
+  relatedTarget,
+}: DragEvent) => {
   if (dataTransfer) {
     const el = findDropZone(target);
 
-    if (el && el === target && el.isDragOver) {
+    if (
+      el &&
+      el.isDragOver &&
+      !(relatedTarget && el.contains(relatedTarget as Node))
+    ) {
       el.isDragOver = el.isDropping = el.allowedDrop = false;
+      el.dropEffect = undefined;
       attribute(el, "if:dropping") && markStateDirty();
     }
   }

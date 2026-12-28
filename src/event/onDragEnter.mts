@@ -24,7 +24,7 @@ export const onDragEnter = ({ target, dataTransfer }: DragEvent) => {
       el.isDragOver = true;
 
       const value = attribute(el, "dropzone")!.value;
-      value && (dataTransfer.dropEffect = value as DataTransfer["dropEffect"]);
+      value && (el.dropEffect = value as DataTransfer["dropEffect"]);
 
       const formTransferItems = (el.formTransferItems =
         new FormTransferItemList());
@@ -36,7 +36,7 @@ export const onDragEnter = ({ target, dataTransfer }: DragEvent) => {
         el.allowedDrop = false;
       } else {
         el.allowedDrop = formTransferItems.accept(dataTransfer.items);
-        el.allowedDrop || (dataTransfer.dropEffect = "none");
+        el.allowedDrop || (el.dropEffect = "none");
       }
 
       if (el.allowedDrop && attribute(el, "if:dropping")) {

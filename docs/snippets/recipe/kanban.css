@@ -3,7 +3,7 @@
  * The following is the only addition.
  */
 .kanban-board {
-  .placeholder {
+  .placeholder > div {
     height: attr(data-height px);
   }
   .dropzone-stand-in > *:first-child {

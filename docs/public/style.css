@@ -308,8 +308,11 @@ svg.chart {
   }
 
   .placeholder {
-    border: 1px solid var(--vp-c-border);
-    border-radius: 3px;
+    padding: 0.5rem 0;
+    > div {
+      border: 1px solid var(--vp-c-border);
+      border-radius: 3px;
+    }
   }
 
   .dragged-task {

@@ -8,5 +8,13 @@ import { findDropZone } from "../util/findDropZone.mts";
  */
 export const onDragOver = (e: DragEvent) => {
   const { target, dataTransfer } = e;
-  dataTransfer && findDropZone(target)?.allowedDrop && e.preventDefault();
+
+  if (dataTransfer) {
+    const el = findDropZone(target);
+
+    if (el) {
+      el.allowedDrop && e.preventDefault();
+      el.dropEffect && (dataTransfer.dropEffect = el.dropEffect);
+    }
+  }
 };

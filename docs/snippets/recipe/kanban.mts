@@ -31,7 +31,6 @@ const getDropZone = (
   <div class="dropzone"></div>
   <div
     dropzone
-    link:data-height="taskHeight"
     if:dropping="${action}"
     if="${action}"
     class="dropzone"
@@ -41,10 +40,12 @@ const getDropZone = (
     action="javascript:moveKanbanTask"
     result="kanbanBoard"
   >
-    <input type="hidden" name="src-group" accept="src-group">
-    <input type="hidden" name="dst-group" value="${dstGroup}">
-    <input type="hidden" name="src-task" accept="src-task">
-    <input type="hidden" name="dst-task" value="${dstTask}">
+    <div link:data-height="taskHeight">
+      <input type="hidden" name="src-group" accept="src-group">
+      <input type="hidden" name="dst-group" value="${dstGroup}">
+      <input type="hidden" name="src-task" accept="src-task">
+      <input type="hidden" name="dst-task" value="${dstTask}">
+    </div>
   </div>
 </div>`;
 

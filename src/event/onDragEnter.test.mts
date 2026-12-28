@@ -100,14 +100,8 @@ describe("onDragEnter", () => {
 
   it("collects transferable items and activates dropping when accepted", () => {
     mocks.attribute.mockImplementation((_el, name) => {
-      if (name === "dropzone") {
-        return { value: "move" };
-      }
-
-      if (name === "if:dropping") {
-        return {};
-      }
-
+      if (name === "dropzone") return { value: "move" };
+      if (name === "if:dropping") return {};
       return null;
     });
 
@@ -116,7 +110,8 @@ describe("onDragEnter", () => {
     expect(el.isDragOver).toBe(true);
     expect(el.allowedDrop).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(dataTransfer.dropEffect).toBe("move");
+    expect(el.dropEffect).toBe("move");
+    expect(dataTransfer.dropEffect).toBe("copy");
 
     expect(mocks.FormTransferItemList).toHaveBeenCalledOnce();
     expect(el.formTransferItems).toBe(mocks.formTransferItems);
@@ -146,6 +141,7 @@ describe("onDragEnter", () => {
     expect(el.isDragOver).toBe(true);
     expect(el.allowedDrop).toBe(true);
     expect(el.isDropping).toBeUndefined();
+    expect(el.dropEffect).toBe("move");
     expect(mocks.markStateDirty).not.toHaveBeenCalled();
   });
 
@@ -156,7 +152,8 @@ describe("onDragEnter", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.allowedDrop).toBe(false);
-    expect(dataTransfer.dropEffect).toBe("none");
+    expect(el.dropEffect).toBe("none");
+    expect(dataTransfer.dropEffect).toBe("copy");
     expect(mocks.markStateDirty).not.toHaveBeenCalled();
     expect(mocks.log).toHaveBeenCalledWith(
       el,
@@ -174,18 +171,20 @@ describe("onDragEnter", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.allowedDrop).toBe(false);
-    expect(dataTransfer.dropEffect).toBe("none");
+    expect(el.dropEffect).toBe("none");
+    expect(dataTransfer.dropEffect).toBe("copy");
     expect(mocks.formTransferItems.accept).not.toHaveBeenCalled();
     expect(mocks.markStateDirty).not.toHaveBeenCalled();
   });
 
-  it("preserves the existing dropEffect when the dropzone value is empty and data is accepted", () => {
+  it("does not set a dropEffect when the dropzone value is empty", () => {
     mocks.attribute.mockReturnValue({ value: "" });
 
     onDragEnter({ target: el, dataTransfer } as any);
 
     expect(el.isDragOver).toBe(true);
     expect(el.allowedDrop).toBe(true);
+    expect(el.dropEffect).toBeUndefined();
     expect(dataTransfer.dropEffect).toBe("copy");
     expect(mocks.formTransferItems.accept).toHaveBeenCalledWith(
       dataTransfer.items,

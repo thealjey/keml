@@ -19,7 +19,8 @@ export const onDrop = async (e: DragEvent) => {
 
     if (el?.allowedDrop) {
       e.preventDefault();
-      el.isDragOver = el.isDropping = false;
+      el.isDragOver = el.isDropping = el.allowedDrop = false;
+      el.dropEffect = undefined;
       attribute(el, "if:dropping") && markStateDirty();
 
       await el.formTransferItems.setData(dataTransfer.items);
