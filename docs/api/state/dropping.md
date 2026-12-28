@@ -1,6 +1,6 @@
 # dropping
 
-The `dropping` state is `true` while a compatible dragging element is over a
+The `dropping` state is `true` while a compatible draggable element is over a
 dropzone, and `false` otherwise.
 
 <script setup>
