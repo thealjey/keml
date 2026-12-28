@@ -28,6 +28,8 @@ export const executeRules = (
       mask & MutationType.REMOVED_NODE && rule.removedNode?.(el, name, context);
       mask & MutationType.CHANGED && rule.changed?.(el, name, context);
       mask & MutationType.SERIALIZE && rule.serialize?.(el, name, context);
+      mask & MutationType.FORM_TRANSFER_ITEMS &&
+        rule.collectFormTransferItems?.(el, name, context);
     }
   }
 };

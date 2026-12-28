@@ -1,37 +1,74 @@
 import { describe, expect, it } from "vitest";
+
 import { K_Headers } from "./K_Headers.mts";
 
 describe("K_Headers", () => {
   it("includes the default X-Requested-With header", () => {
-    const headers = new K_Headers(document.createElement("div"));
+    const el = document.createElement("div");
+
+    const headers = new K_Headers(el);
 
     expect(headers.get("X-Requested-With")).toBe("XMLHttpRequest");
   });
 
-  it("converts h- attributes into headers", () => {
+  it("adds headers from attributes prefixed with h-", () => {
     const el = document.createElement("div");
-    el.setAttribute("h-content-type", "application/json");
-    el.setAttribute("h-accept", "text/html");
+    el.setAttribute("h-Content-Type", "application/json");
+    el.setAttribute("h-Accept", "application/json");
 
     const headers = new K_Headers(el);
 
     expect(headers.get("Content-Type")).toBe("application/json");
-    expect(headers.get("Accept")).toBe("text/html");
+    expect(headers.get("Accept")).toBe("application/json");
+  });
+
+  it("removes the h- prefix from header names", () => {
+    const el = document.createElement("div");
+    el.setAttribute("h-X-Custom-Header", "custom-value");
+
+    const headers = new K_Headers(el);
+
+    expect(headers.get("X-Custom-Header")).toBe("custom-value");
+    expect(headers.has("h-X-Custom-Header")).toBe(false);
   });
 
   it("ignores attributes without the h- prefix", () => {
     const el = document.createElement("div");
-    el.setAttribute("content-type", "application/json");
+    el.setAttribute("Content-Type", "text/plain");
+    el.setAttribute("data-test", "value");
 
     const headers = new K_Headers(el);
 
-    expect(headers.has("content-type")).toBe(false);
+    expect(headers.has("Content-Type")).toBe(false);
+    expect(headers.has("data-test")).toBe(false);
   });
 
-  it("allows h- attributes to override the default header", () => {
+  it("overrides the default header when an attribute specifies the same header", () => {
     const el = document.createElement("div");
-    el.setAttribute("h-x-requested-with", "Custom");
+    el.setAttribute("h-X-Requested-With", "Custom");
 
-    expect(new K_Headers(el).get("X-Requested-With")).toBe("Custom");
+    const headers = new K_Headers(el);
+
+    expect(headers.get("X-Requested-With")).toBe("Custom");
+  });
+
+  it("normalizes header names case-insensitively", () => {
+    const el = document.createElement("div");
+    el.setAttribute("h-content-type", "application/json");
+
+    const headers = new K_Headers(el);
+
+    expect(headers.get("Content-Type")).toBe("application/json");
+    expect(headers.get("content-type")).toBe("application/json");
+  });
+
+  it("preserves empty header values", () => {
+    const el = document.createElement("div");
+    el.setAttribute("h-X-Empty", "");
+
+    const headers = new K_Headers(el);
+
+    expect(headers.has("X-Empty")).toBe(true);
+    expect(headers.get("X-Empty")).toBe("");
   });
 });

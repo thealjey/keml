@@ -1,22 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../data.mts", () => ({ renderQueue: {} }));
+
 import { bind } from "./bind.mts";
 
 describe("bind", () => {
-  it("calls the named method with the supplied arguments and returns its result", () => {
-    const method = vi.fn(() => "result");
-    // @ts-expect-error
-    expect(bind("run")({ run: method })(1, 2)).toBe("result");
-    expect(method).toHaveBeenCalledExactlyOnceWith(1, 2);
+  it("invokes the named method with forwarded arguments and returns its result", () => {
+    const method = vi.fn(function (this: { value: number }, amount: number) {
+      return this.value + amount;
+    });
+    const object = { value: 10, method };
+
+    const bound = bind("method")(object);
+
+    expect(bound(5)).toBe(15);
+    expect(method).toHaveBeenCalledOnce();
+    expect(method).toHaveBeenCalledWith(5);
+    expect(method.mock.instances[0]).toBe(object);
   });
 
-  it("preserves the object's this context", () => {
-    const object = {
-      value: 42,
-      run() {
-        return this.value;
-      },
-    };
+  it("supports methods with multiple arguments", () => {
+    const method = vi.fn((a: string, b: number) => `${a}${b}`);
+    const bound = bind("method")({ method });
 
-    expect(bind("run")(object)()).toBe(42);
+    expect(bound("item", 42)).toBe("item42");
+    expect(method).toHaveBeenCalledWith("item", 42);
   });
 });

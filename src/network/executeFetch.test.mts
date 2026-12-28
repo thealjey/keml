@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ queues: [] as any[] }));
+const mocks = vi.hoisted(() => ({
+  cancelDelay: vi.fn(),
+  isValidEl: vi.fn(),
+  ResolverQueue: vi.fn(),
+  push: vi.fn(),
+  resolverQueue: { push: vi.fn() },
+}));
+
+vi.mock("../util/isValidEl.mts", () => ({ isValidEl: mocks.isValidEl }));
+
+vi.mock("./cancelDelay.mts", () => ({ cancelDelay: mocks.cancelDelay }));
 
 vi.mock("./ResolverQueue.mts", () => ({
   ResolverQueue: class {
-    push = vi.fn();
-
-    constructor(public el: Element) {
-      mocks.queues.push(this);
+    constructor(...args: unknown[]) {
+      mocks.ResolverQueue(...args);
+      return mocks.resolverQueue;
     }
   },
 }));
@@ -16,44 +25,78 @@ import { executeFetch } from "./executeFetch.mts";
 
 describe("executeFetch", () => {
   beforeEach(() => {
-    mocks.queues.length = 0;
+    vi.clearAllMocks();
+    mocks.isValidEl.mockReturnValue(true);
   });
 
-  it("cancels a pending delay before executing", () => {
-    vi.useFakeTimers();
-
-    const el = document.createElement("div");
-    const timeoutId = setTimeout(() => {}, 1000);
-    el.timeoutId = timeoutId;
+  it("cancels the pending delay before checking validity", () => {
+    const el = {} as Element;
 
     executeFetch(el);
 
-    expect(el.timeoutId).toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
-
-    vi.useRealTimers();
+    expect(mocks.cancelDelay).toHaveBeenCalledOnce();
+    expect(mocks.cancelDelay).toHaveBeenCalledWith(el);
+    expect(mocks.isValidEl).toHaveBeenCalledOnce();
+    expect(mocks.isValidEl).toHaveBeenCalledWith(el, undefined);
+    expect(mocks.cancelDelay.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.isValidEl.mock.invocationCallOrder[0]!,
+    );
   });
 
-  it("reuses an existing resolver queue", () => {
-    const el = document.createElement("div");
-    const queue = { push: vi.fn() };
-    // @ts-ignore
-    el.resolverQueue = queue;
+  it("creates a resolver queue and pushes when the element is valid", () => {
+    const el = {} as Element;
 
     executeFetch(el);
 
+    expect(mocks.ResolverQueue).toHaveBeenCalledOnce();
+    expect(mocks.ResolverQueue).toHaveBeenCalledWith(el);
+    expect((el as any).resolverQueue).toBe(mocks.resolverQueue);
+    expect(mocks.resolverQueue.push).toHaveBeenCalledOnce();
+  });
+
+  it("passes the submitter to the validity check", () => {
+    const el = {} as Element;
+    const submitter = document.createElement("button");
+
+    executeFetch(el, submitter);
+
+    expect(mocks.isValidEl).toHaveBeenCalledWith(el, submitter);
+    expect(mocks.ResolverQueue).toHaveBeenCalledWith(el);
+    expect(mocks.resolverQueue.push).toHaveBeenCalledOnce();
+  });
+
+  it("pushes to an existing resolver queue without creating another", () => {
+    const push = vi.fn();
+    const el = { resolverQueue: { push } } as unknown as Element;
+
+    executeFetch(el);
+
+    expect(mocks.ResolverQueue).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledOnce();
+    expect(mocks.resolverQueue.push).not.toHaveBeenCalled();
+  });
+
+  it("does not create a resolver queue when the element is invalid", () => {
+    mocks.isValidEl.mockReturnValue(false);
+    const el = {} as Element;
+
+    executeFetch(el);
+
+    expect(mocks.ResolverQueue).not.toHaveBeenCalled();
+    expect((el as any).resolverQueue).toBeUndefined();
+    expect(mocks.resolverQueue.push).not.toHaveBeenCalled();
+  });
+
+  it("does not push to an existing resolver queue when the element is invalid", () => {
+    mocks.isValidEl.mockReturnValue(false);
+    const push = vi.fn();
+    const queue = { push };
+    const el = { resolverQueue: queue } as unknown as Element;
+
+    executeFetch(el);
+
+    expect(mocks.ResolverQueue).not.toHaveBeenCalled();
     expect(el.resolverQueue).toBe(queue);
-    expect(queue.push).toHaveBeenCalledOnce();
-    expect(mocks.queues).toHaveLength(0);
-  });
-
-  it("creates and pushes a resolver queue when none exists", () => {
-    const el = document.createElement("div");
-
-    executeFetch(el);
-
-    expect(mocks.queues).toHaveLength(1);
-    expect(mocks.queues[0].el).toBe(el);
-    expect(mocks.queues[0].push).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
   });
 });

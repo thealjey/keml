@@ -1,5 +1,13 @@
-import { MutationType, markStateRefDirty, setOnEvent } from "../data.mts";
+import {
+  MutationType,
+  markStateRefDirty,
+  setOnDragEnter,
+  setOnDragStart,
+  setOnEvent,
+} from "../data.mts";
 import { fireNavigate } from "../event/fireNavigate.mts";
+import { onDragEnter } from "../event/onDragEnter.mts";
+import { onDragStart } from "../event/onDragStart.mts";
 import { onEvent } from "../event/onEvent.mts";
 import { SseManager } from "../network/SseManager.mts";
 import { render } from "../render/render.mts";
@@ -29,6 +37,8 @@ export const bootstrap = () => {
     })
     .catch(noop);
   setOnEvent(onEvent);
+  setOnDragStart(onDragStart);
+  setOnDragEnter(onDragEnter);
   traverseAttributes(
     MutationType.ADDED | MutationType.ADDED_NODE,
     document.childNodes,

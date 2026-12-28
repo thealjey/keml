@@ -1,106 +1,242 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MutationType,
+  abortElements,
   attrEventQueue,
+  cancelElements,
   clearFocusElement,
   clearNeedsSse,
   clearRefDirty,
   clearStateDirty,
   clearTransitioning,
+  concealEvent,
+  discoverEvent,
+  discoverQueue,
+  dropCompleteEvent,
+  failureEvent,
+  fetchElements,
   getFocusElement,
   getNeedsSse,
+  getOnDragEnter,
+  getOnDragStart,
   getOnEvent,
   getTransitioning,
+  ifColonElements,
+  ifElements,
   isRefDirty,
   isStateDirty,
+  linkElements,
   markRefDirty,
   markStateDirty,
   markStateRefDirty,
+  navigateElements,
+  navigateEvent,
+  onNavigateElements,
   pushAttrEvent,
+  refElements,
+  renderElements,
+  renderQueue,
+  resetElements,
+  resetQueue,
+  resultEvent,
+  revealEvent,
+  scrollElements,
+  scrollQueue,
   setFocusElement,
   setNeedsSse,
+  setOnDragEnter,
+  setOnDragStart,
   setOnEvent,
   setTransitioning,
+  sseElements,
+  successEvent,
+  timeoutEvent,
 } from "./data.mts";
 
+const sets = [
+  abortElements,
+  cancelElements,
+  fetchElements,
+  ifColonElements,
+  ifElements,
+  linkElements,
+  navigateElements,
+  onNavigateElements,
+  refElements,
+  renderElements,
+  resetElements,
+  scrollElements,
+  sseElements,
+];
+
+const queues = [
+  attrEventQueue,
+  discoverQueue,
+  renderQueue,
+  resetQueue,
+  scrollQueue,
+];
+
 describe("data", () => {
-  it("tracks state dirtiness", () => {
-    clearStateDirty();
-    expect(isStateDirty()).toBe(false);
-
-    markStateDirty();
-    expect(isStateDirty()).toBe(true);
+  beforeEach(() => {
+    for (const collection of sets) collection.clear();
+    for (const queue of queues) queue.length = 0;
 
     clearStateDirty();
-    expect(isStateDirty()).toBe(false);
+    clearRefDirty();
+    clearFocusElement();
+    clearNeedsSse();
+    clearTransitioning();
   });
 
-  it("tracks reference dirtiness", () => {
-    clearRefDirty();
+  it("exports the mutation type flags", () => {
+    expect([
+      MutationType.ADDED,
+      MutationType.ADDED_ATTR,
+      MutationType.ADDED_NODE,
+      MutationType.REMOVED,
+      MutationType.REMOVED_ATTR,
+      MutationType.REMOVED_NODE,
+      MutationType.CHANGED,
+      MutationType.SERIALIZE,
+      MutationType.FORM_TRANSFER_ITEMS,
+    ]).toEqual([1, 2, 4, 8, 16, 32, 64, 128, 256]);
+  });
+
+  it("provides independent element sets", () => {
+    const el = document.createElement("div");
+
+    abortElements.add(el);
+
+    expect(abortElements.has(el)).toBe(true);
+    expect(sets.slice(1).every(set => !set.has(el))).toBe(true);
+  });
+
+  it("provides independent queues", () => {
+    const el = document.createElement("div");
+
+    discoverQueue.push(el);
+
+    expect(discoverQueue).toEqual([el]);
+    expect(
+      queues
+        .filter(queue => queue !== discoverQueue)
+        .every(queue => queue.length === 0),
+    ).toBe(true);
+  });
+
+  it("exports events with their corresponding names", () => {
+    expect([
+      concealEvent.type,
+      discoverEvent.type,
+      failureEvent.type,
+      navigateEvent.type,
+      resultEvent.type,
+      revealEvent.type,
+      successEvent.type,
+      timeoutEvent.type,
+      dropCompleteEvent.type,
+    ]).toEqual([
+      "conceal",
+      "discover",
+      "failure",
+      "navigate",
+      "result",
+      "reveal",
+      "success",
+      "timeout",
+      "dropcomplete",
+    ]);
+  });
+
+  it("marks and clears state and reference dirtiness independently", () => {
+    markStateDirty();
+
+    expect(isStateDirty()).toBe(true);
     expect(isRefDirty()).toBe(false);
 
+    clearStateDirty();
     markRefDirty();
+
+    expect(isStateDirty()).toBe(false);
     expect(isRefDirty()).toBe(true);
 
     clearRefDirty();
+
     expect(isRefDirty()).toBe(false);
   });
 
-  it("marks state and reference dirty together", () => {
-    clearStateDirty();
-    clearRefDirty();
-
+  it("marks state and references dirty together", () => {
     markStateRefDirty();
 
     expect(isStateDirty()).toBe(true);
     expect(isRefDirty()).toBe(true);
   });
 
-  it("stores and clears the focused element", () => {
-    clearFocusElement();
-    const el = document.createElement("div");
+  it("sets, gets, and clears the focus element", () => {
+    const el = document.createElement("input");
 
     setFocusElement(el);
+
     expect(getFocusElement()).toBe(el);
 
     clearFocusElement();
+
     expect(getFocusElement()).toBeUndefined();
   });
 
-  it("tracks whether SSE is needed", () => {
-    clearNeedsSse();
-    expect(getNeedsSse()).toBe(false);
-
+  it("sets, gets, and clears the SSE reconciliation flag", () => {
     setNeedsSse();
+
     expect(getNeedsSse()).toBe(true);
 
     clearNeedsSse();
+
     expect(getNeedsSse()).toBe(false);
   });
 
-  it("tracks transitioning state", () => {
-    clearTransitioning();
-    expect(getTransitioning()).toBe(false);
-
+  it("sets, gets, and clears the transition flag", () => {
     setTransitioning();
+
     expect(getTransitioning()).toBe(true);
 
     clearTransitioning();
+
     expect(getTransitioning()).toBe(false);
   });
 
-  it("stores the event listener", () => {
-    const listener = () => {};
+  it("sets and gets the event listener", () => {
+    const listener = vi.fn();
 
     setOnEvent(listener);
+
     expect(getOnEvent()).toBe(listener);
   });
 
-  it("queues attribute events", () => {
-    attrEventQueue.length = 0;
+  it("sets and gets the dragstart listener", () => {
+    const listener = vi.fn();
+
+    setOnDragStart(listener);
+
+    expect(getOnDragStart()).toBe(listener);
+  });
+
+  it("sets and gets the dragenter listener", () => {
+    const listener = vi.fn();
+
+    setOnDragEnter(listener);
+
+    expect(getOnDragEnter()).toBe(listener);
+  });
+
+  it("queues attribute events and returns the new queue length", () => {
     const el = document.createElement("div");
 
-    pushAttrEvent(el, "hidden");
-
-    expect(attrEventQueue).toEqual([[el, "hidden"]]);
+    expect(pushAttrEvent(el, "title")).toBe(1);
+    expect(pushAttrEvent(el, "class")).toBe(2);
+    expect(attrEventQueue).toEqual([
+      [el, "title"],
+      [el, "class"],
+    ]);
   });
 });

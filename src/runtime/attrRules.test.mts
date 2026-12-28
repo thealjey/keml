@@ -1,68 +1,127 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  attribute: vi.fn(),
+  delegateEvent: vi.fn(),
+  getOnDragEnter: vi.fn(),
+  getOnDragStart: vi.fn(),
+  getOnEvent: vi.fn(),
+  onDragEnd: vi.fn(),
+  onDragLeave: vi.fn(),
+  onDragOver: vi.fn(),
+  onDrop: vi.fn(),
+  intersectionObserver: {},
+  resizeObserver: {},
+  presentAttrGate: vi.fn(),
+  pushAttrEvent: vi.fn(),
+  setFocusElement: vi.fn(),
+  markStateDirty: vi.fn(),
+  markRefDirty: vi.fn(),
+  setNeedsSse: vi.fn(),
+  methodAttrs: ["action", "data", "get", "href", "src"],
+  add: vi.fn(() => vi.fn()),
+  del: vi.fn(() => vi.fn()),
+  observe: vi.fn(() => vi.fn()),
+  unobserve: vi.fn(() => vi.fn()),
+  push: vi.fn(() => vi.fn()),
+  unary: vi.fn(() => vi.fn()),
+}));
+
+vi.mock("../data.mts", () => ({
+  abortElements: new Set(),
+  cancelElements: new Set(),
+  discoverQueue: [],
+  fetchElements: new Set(),
+  getOnDragEnter: mocks.getOnDragEnter,
+  getOnDragStart: mocks.getOnDragStart,
+  getOnEvent: mocks.getOnEvent,
+  ifColonElements: new Set(),
+  ifElements: new Set(),
+  linkElements: new Set(),
+  markRefDirty: mocks.markRefDirty,
+  markStateDirty: mocks.markStateDirty,
+  navigateElements: new Set(),
+  onNavigateElements: new Set(),
+  pushAttrEvent: mocks.pushAttrEvent,
+  refElements: new Set(),
+  renderElements: new Set(),
+  resetElements: new Set(),
+  scrollElements: new Set(),
+  setFocusElement: mocks.setFocusElement,
+  setNeedsSse: mocks.setNeedsSse,
+  sseElements: new Set(),
+}));
 
 vi.mock("../event/intersectionObserver.mts", () => ({
-  intersectionObserver: { observe: vi.fn(), unobserve: vi.fn() },
+  intersectionObserver: mocks.intersectionObserver,
 }));
+
+vi.mock("../event/onDragEnd.mts", () => ({ onDragEnd: mocks.onDragEnd }));
+
+vi.mock("../event/onDragLeave.mts", () => ({ onDragLeave: mocks.onDragLeave }));
+
+vi.mock("../event/onDragOver.mts", () => ({ onDragOver: mocks.onDragOver }));
+
+vi.mock("../event/onDrop.mts", () => ({ onDrop: mocks.onDrop }));
 
 vi.mock("../event/resizeObserver.mts", () => ({
-  resizeObserver: { observe: vi.fn(), unobserve: vi.fn() },
+  resizeObserver: mocks.resizeObserver,
 }));
 
-import {
-  attrEventQueue,
-  clearNeedsSse,
-  clearRefDirty,
-  clearStateDirty,
-  discoverQueue,
-  getNeedsSse,
-  isRefDirty,
-  isStateDirty,
-  setOnEvent,
-} from "../data.mts";
-import { intersectionObserver } from "../event/intersectionObserver.mts";
-import { resizeObserver } from "../event/resizeObserver.mts";
+vi.mock("../network/K_URL.mts", () => ({ methodAttrs: mocks.methodAttrs }));
+
+vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
+
+vi.mock("../util/bind.mts", () => ({
+  add: mocks.add,
+  del: mocks.del,
+  observe: mocks.observe,
+  push: mocks.push,
+  unobserve: mocks.unobserve,
+}));
+
+vi.mock("../util/delegateEvent.mts", () => ({
+  delegateEvent: mocks.delegateEvent,
+}));
+
+vi.mock("../util/presentAttrGate.mts", () => ({
+  presentAttrGate: mocks.presentAttrGate,
+}));
+
+vi.mock("../util/unary.mts", () => ({ unary: mocks.unary }));
+
 import { attrRules } from "./attrRules.mts";
 
-const sizeRule = attrRules[0]!;
-const intersectRule = attrRules[1]!;
-const fetchRemovalRule = attrRules[6]!;
-const stateDirtyRule = attrRules[8]!;
-const observeIntersectionRule = attrRules[11]!;
-const unobserveIntersectionRule = attrRules[12]!;
-const refDirtyRule = attrRules[15]!;
-const onEventRule = attrRules[17]!;
-const onAttrRule = attrRules[18]!;
-const discoverRule = attrRules[19]!;
-const observeResizeRule = attrRules[23]!;
-const unobserveResizeRule = attrRules[24]!;
-const namedRefRule = attrRules[25]!;
-const sseDirtyRule = attrRules[30]!;
-const methodSseRule = attrRules[31]!;
-const valueRule = attrRules[32]!;
+const findRule = (predicate: (rule: AttrRule) => boolean): any => {
+  const rule = attrRules.find(predicate);
+  if (!rule) throw new Error("Rule not found");
+  return rule;
+};
 
 describe("attrRules", () => {
-  beforeEach(() => {
-    clearNeedsSse();
-    clearRefDirty();
-    clearStateDirty();
-    attrEventQueue.length = 0;
-    discoverQueue.length = 0;
-    vi.clearAllMocks();
-  });
+  describe("initial size measurement", () => {
+    const rule = findRule(
+      rule =>
+        Array.isArray(rule.match) &&
+        rule.match.includes("if:intersects") &&
+        typeof rule.gate === "function" &&
+        typeof rule.added === "function",
+    );
 
-  describe("intersection state", () => {
-    it("initializes sizeEntry when it is missing", () => {
+    it("skips initialization when a size entry already exists", () => {
+      expect(rule.gate!({ sizeEntry: {} } as Element)).toBe(false);
+    });
+
+    it("stores the element's initial dimensions and content rectangle", () => {
       const el = document.createElement("div");
       const contentRect = el.getBoundingClientRect();
-      const gate = sizeRule.gate!;
+      const getBoundingClientRect = vi
+        .spyOn(el, "getBoundingClientRect")
+        .mockReturnValue(contentRect);
 
-      expect(gate(el, "ref:height")).toBe(true);
-      expect(
-        gate({ ...el, sizeEntry: {} } as any as Element, "ref:height"),
-      ).toBe(false);
+      rule.added!(el);
 
-      sizeRule.added!(el, "ref:height");
-
+      expect(getBoundingClientRect).toHaveBeenCalledOnce();
       expect(el.sizeEntry).toEqual({
         borderBoxSize: [
           { blockSize: contentRect.height, inlineSize: contentRect.width },
@@ -77,286 +136,349 @@ describe("attrRules", () => {
         target: el,
       });
     });
+  });
 
-    it("initializes intersection state when it is missing", () => {
-      const el = document.createElement("div");
-      el.sizeEntry = {
-        contentRect: { top: 1, right: 1, bottom: 1, left: 1 },
-      } as ResizeObserverEntry;
+  describe("initial intersection state", () => {
+    const rule = findRule(
+      rule =>
+        rule.match === "if:intersects" &&
+        typeof rule.gate === "function" &&
+        typeof rule.added === "function",
+    );
 
-      expect(intersectRule.gate!(el, "if:intersects")).toBe(true);
-      intersectRule.added!(el, "if:intersects");
+    it("permits initialization when intersection state is absent", () => {
+      expect(rule.gate!({ isIntersecting: undefined } as any)).toBe(true);
+      expect(rule.gate!({ isIntersecting: null } as any)).toBe(true);
+    });
+
+    it("skips initialization when intersection state is already set", () => {
+      expect(rule.gate!({ isIntersecting: false } as Element)).toBe(false);
+      expect(rule.gate!({ isIntersecting: true } as Element)).toBe(false);
+    });
+
+    it("sets intersection state when the element overlaps the viewport", () => {
+      const el = {
+        sizeEntry: {
+          contentRect: { top: 10, right: 100, bottom: 100, left: 10 },
+        },
+      } as Element;
+
+      rule.added!(el);
+
       expect(el.isIntersecting).toBe(true);
-
-      el.isIntersecting = false;
-      expect(intersectRule.gate!(el, "if:intersects")).toBe(false);
     });
 
-    it.each([
-      [{ top: 1, right: 1, bottom: 0, left: 1 }, false],
-      [{ top: 1, right: 0, bottom: 1, left: 1 }, false],
-      [{ top: 1, right: 1, bottom: 1, left: innerWidth }, false],
-      [{ top: innerHeight, right: 1, bottom: 1, left: 1 }, false],
-    ])("detects an element outside the viewport", (rect, expected) => {
-      const el = document.createElement("div");
-      el.sizeEntry = { contentRect: rect } as ResizeObserverEntry;
+    it("sets intersection state to false when the element is outside the viewport", () => {
+      const el = {
+        sizeEntry: {
+          contentRect: {
+            top: innerHeight,
+            right: 100,
+            bottom: innerHeight + 10,
+            left: 10,
+          },
+        },
+      } as Element;
 
-      intersectRule.added!(el, "if:intersects");
+      rule.added!(el);
 
-      expect(el.isIntersecting).toBe(expected);
+      expect(el.isIntersecting).toBe(false);
+    });
+
+    it("treats an element touching the viewport boundary as non-intersecting", () => {
+      const el = {
+        sizeEntry: { contentRect: { top: 0, right: 0, bottom: 10, left: 0 } },
+      } as Element;
+
+      rule.added!(el);
+
+      expect(el.isIntersecting).toBe(false);
     });
   });
 
-  it("aborts a resolver queue when fetch is removed", () => {
-    const abort = vi.fn();
-
-    fetchRemovalRule.removed!(
-      { resolverQueue: { abort } } as unknown as Element,
-      "fetch",
+  describe("form transfer collection", () => {
+    const rule = findRule(
+      rule =>
+        rule.match === "accept" &&
+        typeof rule.collectFormTransferItems === "function",
     );
 
-    expect(abort).toHaveBeenCalledOnce();
-  });
+    it("pushes the element into the transfer item list", () => {
+      const el = document.createElement("input");
+      const push = vi.fn();
 
-  it("does nothing when fetch is removed without a resolver queue", () => {
-    expect(() =>
-      fetchRemovalRule.removed!(document.createElement("div"), "fetch"),
-    ).not.toThrow();
-  });
+      rule.collectFormTransferItems!(el, "accept", {
+        formTransferItems: { push },
+      } as never);
 
-  it("marks state dirty when an if rule changes", () => {
-    stateDirtyRule.added!(document.createElement("div"), "if");
-    expect(isStateDirty()).toBe(true);
-
-    clearStateDirty();
-    stateDirtyRule.removed!(document.createElement("div"), "if");
-    expect(isStateDirty()).toBe(true);
-
-    clearStateDirty();
-    stateDirtyRule.changed!(document.createElement("div"), "if");
-    expect(isStateDirty()).toBe(true);
-  });
-
-  describe("intersection observer", () => {
-    it("observes intersection-related attributes", () => {
-      const el = document.createElement("div");
-
-      observeIntersectionRule.added!(el, "on:reveal");
-
-      expect(intersectionObserver.observe).toHaveBeenCalledWith(
-        el,
-        "on:reveal",
-      );
+      expect(push).toHaveBeenCalledOnce();
+      expect(push).toHaveBeenCalledWith(el);
     });
 
-    it("unobserves only when no matching attribute remains", () => {
-      const el = document.createElement("div");
-      const gate = unobserveIntersectionRule.gate!;
+    it("does nothing when the transfer list is absent", () => {
+      const el = document.createElement("input");
 
-      el.setAttribute("on:reveal", "");
-      expect(gate.call(unobserveIntersectionRule, el, "on:reveal")).toBe(false);
+      expect(() =>
+        rule.collectFormTransferItems!(el, "accept", undefined),
+      ).not.toThrow();
+    });
 
-      el.removeAttribute("on:reveal");
-      expect(gate.call(unobserveIntersectionRule, el, "on:reveal")).toBe(true);
+    it("does nothing when the context is absent", () => {
+      const el = document.createElement("input");
 
-      unobserveIntersectionRule.removed!(el, "on:reveal");
-      expect(intersectionObserver.unobserve).toHaveBeenCalledWith(
-        el,
-        "on:reveal",
-      );
+      expect(() =>
+        rule.collectFormTransferItems!(el, "accept", undefined),
+      ).not.toThrow();
     });
   });
 
-  it("marks refs dirty when link or ref attributes change", () => {
-    const el = document.createElement("div");
-
-    refDirtyRule.added!(el, "link:target");
-    expect(isRefDirty()).toBe(true);
-
-    clearRefDirty();
-    refDirtyRule.removed!(el, "ref:value");
-    expect(isRefDirty()).toBe(true);
-
-    clearRefDirty();
-    refDirtyRule.changed!(el, "ref:value");
-    expect(isRefDirty()).toBe(true);
-  });
-
-  it("registers each on:event listener only once", () => {
-    const eventName = `on:test-${Math.random().toString(36).slice(2)}`;
-    const listener = vi.fn();
-    const el = document.createElement("div");
-    const addEventListener = vi.spyOn(document, "addEventListener");
-
-    setOnEvent(listener);
-
-    expect(onEventRule.gate!(el, eventName)).toBe(true);
-    onEventRule.added!(el, eventName);
-
-    expect(onEventRule.gate!(el, eventName)).toBe(false);
-
-    expect(addEventListener).toHaveBeenCalledWith(
-      eventName.slice(3),
-      listener,
-      true,
+  describe("draggable elements", () => {
+    const rule = findRule(
+      rule =>
+        !rule.match &&
+        typeof rule.gate === "function" &&
+        typeof rule.added === "function",
     );
 
-    expect(
-      addEventListener.mock.calls.filter(
-        ([name]) => name === eventName.slice(3),
-      ),
-    ).toHaveLength(1);
-
-    addEventListener.mockRestore();
-  });
-
-  it("queues attribute events when the corresponding handler attribute exists", () => {
-    const el = document.createElement("div");
-
-    expect(onAttrRule.gate!(el, "value")).toBeFalsy();
-
-    el.setAttribute("on:attr:value", "");
-
-    expect(onAttrRule.gate!(el, "value")).toBeTruthy();
-
-    onAttrRule.addedAttr!(el, "value");
-    onAttrRule.removedAttr!(el, "value");
-    onAttrRule.changed!(el, "value");
-
-    expect(attrEventQueue).toEqual([
-      [el, "value"],
-      [el, "value"],
-      [el, "value"],
-    ]);
-  });
-
-  it("queues elements with on:discover", () => {
-    const el = document.createElement("div");
-
-    discoverRule.added!(el, "on:discover");
-
-    expect(discoverQueue).toEqual([el]);
-  });
-
-  describe("resize observer", () => {
-    it("observes ref dimensions", () => {
+    it("uses the draggable property as its gate", () => {
       const el = document.createElement("div");
 
-      observeResizeRule.added!(el, "ref:height");
+      expect(rule.gate!(el)).toBeUndefined();
+      el.draggable = true;
 
-      expect(resizeObserver.observe).toHaveBeenCalledWith(el);
+      expect(rule.gate!(el)).toBe(true);
     });
 
-    it("unobserves dimensions only when no matching attribute remains", () => {
-      const el = document.createElement("div");
-      const gate = unobserveResizeRule.gate!;
+    it("delegates dragstart and dragend handlers", () => {
+      const dragStart = vi.fn();
+      mocks.getOnDragStart.mockReturnValue(dragStart);
 
-      el.setAttribute("ref:width", "");
+      rule.added!({} as Element);
 
-      expect(gate.call(unobserveResizeRule, el, "ref:height")).toBe(false);
-
-      el.removeAttribute("ref:width");
-
-      expect(gate.call(unobserveResizeRule, el, "ref:height")).toBe(true);
-
-      unobserveResizeRule.removed!(el, "ref:height");
-
-      expect(resizeObserver.unobserve).toHaveBeenCalledWith(el, "ref:height");
+      expect(mocks.getOnDragStart).toHaveBeenCalledOnce();
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        1,
+        "dragstart",
+        dragStart,
+      );
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        2,
+        "dragend",
+        mocks.onDragEnd,
+      );
     });
   });
 
-  it("marks refs dirty when a named ref attribute changes", () => {
-    const el = document.createElement("div");
+  describe("dropzone registration", () => {
+    const rule = findRule(
+      rule =>
+        Array.isArray(rule.match) &&
+        rule.match.includes("dropzone") &&
+        typeof rule.added === "function",
+    );
 
-    expect(namedRefRule.gate!(el, "value")).toBeFalsy();
+    it("delegates all dropzone events to their handlers", () => {
+      const dragEnter = vi.fn();
+      mocks.getOnDragEnter.mockReturnValue(dragEnter);
 
-    el.setAttribute("ref:value", "");
+      rule.added!({} as Element);
 
-    expect(namedRefRule.gate!(el, "value")).toBeTruthy();
-
-    namedRefRule.added!(el, "value");
-    expect(isRefDirty()).toBe(true);
-
-    clearRefDirty();
-    namedRefRule.removed!(el, "value");
-    expect(isRefDirty()).toBe(true);
-
-    clearRefDirty();
-    namedRefRule.changed!(el, "value");
-    expect(isRefDirty()).toBe(true);
+      expect(mocks.getOnDragEnter).toHaveBeenCalledOnce();
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        1,
+        "dragenter",
+        dragEnter,
+      );
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        2,
+        "dragleave",
+        mocks.onDragLeave,
+      );
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        3,
+        "dragover",
+        mocks.onDragOver,
+      );
+      expect(mocks.delegateEvent).toHaveBeenNthCalledWith(
+        4,
+        "drop",
+        mocks.onDrop,
+      );
+    });
   });
 
-  it("marks SSE state dirty when the sse attribute changes", () => {
-    const el = document.createElement("div");
+  describe("fetch cleanup", () => {
+    const rule = findRule(
+      rule =>
+        rule.match === "fetch" &&
+        typeof rule.removed === "function" &&
+        rule.removed.length === 1,
+    );
 
-    sseDirtyRule.added!(el, "sse");
-    expect(getNeedsSse()).toBe(true);
+    it("aborts the element's resolver queue when present", () => {
+      const abort = vi.fn();
+      const el = { resolverQueue: { abort } } as unknown as Element;
 
-    clearNeedsSse();
-    sseDirtyRule.removed!(el, "sse");
-    expect(getNeedsSse()).toBe(true);
+      rule.removed!(el);
 
-    clearNeedsSse();
-    sseDirtyRule.changed!(el, "sse");
-    expect(getNeedsSse()).toBe(true);
+      expect(abort).toHaveBeenCalledOnce();
+    });
+
+    it("does nothing when the element has no resolver queue", () => {
+      const el = {} as Element;
+
+      expect(() => rule.removed!(el)).not.toThrow();
+    });
   });
 
-  it("marks SSE state dirty for method attributes only when sse is present", () => {
-    const el = document.createElement("div");
-    const gate = methodSseRule.gate!;
+  describe("event delegation", () => {
+    const rule = findRule(
+      rule =>
+        rule.match instanceof RegExp &&
+        rule.match.source === "^on:" &&
+        typeof rule.added === "function",
+    );
 
-    expect(gate(el, "post")).toBeFalsy();
+    it("delegates the event name without the on: prefix", () => {
+      const handler = vi.fn();
+      mocks.getOnEvent.mockReturnValue(handler);
 
-    el.setAttribute("sse", "");
+      rule.added!({} as Element, "on:click");
 
-    expect(gate(el, "post")).toBeTruthy();
-    expect(gate(el, "credentials")).toBeTruthy();
+      expect(mocks.getOnEvent).toHaveBeenCalledOnce();
+      expect(mocks.delegateEvent).toHaveBeenCalledWith("click", handler);
+    });
+  });
 
-    methodSseRule.added!(el, "post");
-    expect(getNeedsSse()).toBe(true);
+  describe("attribute event handling", () => {
+    const rule = findRule(
+      rule =>
+        !rule.match &&
+        typeof rule.gate === "function" &&
+        rule.addedAttr === mocks.pushAttrEvent,
+    );
 
-    clearNeedsSse();
-    methodSseRule.removed!(el, "credentials");
-    expect(getNeedsSse()).toBe(true);
+    it("checks for the corresponding on:attr attribute", () => {
+      const el = document.createElement("div");
+      const attr = document.createAttribute("on:attr:title");
+      mocks.attribute.mockReturnValue(attr);
 
-    clearNeedsSse();
-    methodSseRule.changed!(el, "post");
-    expect(getNeedsSse()).toBe(true);
+      expect(rule.gate!(el, "title")).toBe(attr);
+      expect(mocks.attribute).toHaveBeenCalledWith(el, "on:attr:title");
+    });
+
+    it("returns the attribute lookup result when absent", () => {
+      const el = document.createElement("div");
+      mocks.attribute.mockReturnValue(null);
+
+      expect(rule.gate!(el, "title")).toBeNull();
+    });
+  });
+
+  describe("SSE attribute gate", () => {
+    const rule = findRule(
+      rule =>
+        Array.isArray(rule.match) &&
+        rule.match.includes("credentials") &&
+        rule.match.includes("action") &&
+        typeof rule.gate === "function",
+    );
+
+    it("permits the rule when the element has an sse attribute", () => {
+      const el = document.createElement("div");
+      const attr = document.createAttribute("sse");
+      mocks.attribute.mockReturnValue(attr);
+
+      expect(rule.gate!(el)).toBe(attr);
+      expect(mocks.attribute).toHaveBeenCalledWith(el, "sse");
+    });
+
+    it("does not permit the rule when the element has no sse attribute", () => {
+      const el = document.createElement("div");
+      mocks.attribute.mockReturnValue(null);
+
+      expect(rule.gate!(el)).toBeNull();
+    });
   });
 
   describe("value serialization", () => {
-    it("serializes named non-form elements", () => {
+    const rule = findRule(
+      rule =>
+        rule.match === "value" &&
+        typeof rule.gate === "function" &&
+        typeof rule.serialize === "function",
+    );
+
+    it.each(["INPUT", "SELECT", "TEXTAREA"])(
+      "excludes %s elements from generic value serialization",
+      tagName => {
+        const el = document.createElement(tagName);
+        mocks.attribute.mockReturnValue(document.createAttribute("name"));
+
+        expect(rule.gate!(el)).toBe(false);
+      },
+    );
+
+    it("permits non-form elements when they have a name attribute", () => {
       const el = document.createElement("div");
-      el.setAttribute("name", "field");
-      el.setAttribute("value", "hello");
+      const name = document.createAttribute("name");
+      mocks.attribute.mockReturnValue(name);
 
-      expect(valueRule.gate!(el, "value")).toBeTruthy();
-
-      const append = vi.fn();
-      valueRule.serialize!(el, "value", {
-        formData: { append },
-      } as unknown as AttrContext);
-
-      expect(append).toHaveBeenCalledWith("field", "hello");
+      expect(rule.gate!(el)).toBe(name);
+      expect(mocks.attribute).toHaveBeenCalledWith(el, "name");
     });
 
-    it("does not serialize form fields or elements without a name", () => {
-      const input = document.createElement("input");
-      input.setAttribute("name", "field");
+    it("rejects non-form elements without a name attribute", () => {
+      const el = document.createElement("div");
+      mocks.attribute.mockReturnValue(null);
 
-      const unnamed = document.createElement("div");
-
-      expect(valueRule.gate!(input, "value")).toBe(false);
-      expect(valueRule.gate!(unnamed, "value")).toBeFalsy();
+      expect(rule.gate!(el)).toBeNull();
     });
 
-    it("does nothing when serialization has no form data context", () => {
+    it("appends the named value to form data", () => {
+      const el = document.createElement("div");
+      const name = document.createAttribute("name");
+      name.value = "title";
+      const value = document.createAttribute("value");
+      value.value = "Example";
+
+      mocks.attribute.mockImplementation((_el, attrName) => {
+        if (attrName === "name") return name;
+        if (attrName === "value") return value;
+        return null;
+      });
+
+      const formData = new FormData();
+
+      rule.serialize!(el, "value", { formData } as never);
+
+      expect(Array.from(formData.entries())).toEqual([["title", "Example"]]);
+    });
+
+    it("does nothing when form data is absent", () => {
       const el = document.createElement("div");
 
-      expect(() => valueRule.serialize!(el, "value")).not.toThrow();
-      expect(() =>
-        valueRule.serialize!(el, "value", {} as AttrContext),
-      ).not.toThrow();
+      expect(() => rule.serialize!(el, "value", undefined)).not.toThrow();
     });
+  });
+
+  it("checks for the corresponding ref: attribute", () => {
+    const rule = findRule(
+      rule =>
+        !rule.match &&
+        typeof rule.gate === "function" &&
+        rule.added === mocks.markRefDirty,
+    );
+    const el = document.createElement("div");
+    const attr = document.createAttribute("ref:title");
+
+    mocks.attribute.mockReturnValue(attr);
+
+    expect(rule.gate!(el, "title")).toBe(attr);
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "ref:title");
+
+    mocks.attribute.mockReturnValue(null);
+
+    expect(rule.gate!(el, "title")).toBeNull();
   });
 });

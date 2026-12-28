@@ -1,0 +1,23 @@
+/**
+ * This app uses the original MDN styles as the baseline.
+ * The following is the only addition.
+ */
+.kanban-board {
+  .placeholder {
+    height: attr(data-height px);
+  }
+  .dropzone-stand-in > *:first-child {
+    display: none;
+  }
+  .dropzone-stand-in:has(+ .dragged-task),
+  .dragged-task + .dropzone-stand-in {
+    > * {
+      &:first-child {
+        display: block;
+      }
+      &:last-child {
+        display: none;
+      }
+    }
+  }
+}

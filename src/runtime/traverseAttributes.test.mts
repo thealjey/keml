@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./executeRules.mts", () => ({ executeRules: vi.fn() }));
+const mocks = vi.hoisted(() => ({ executeRules: vi.fn() }));
 
-import { executeRules } from "./executeRules.mts";
+vi.mock("./executeRules.mts", () => ({ executeRules: mocks.executeRules }));
+
 import { traverseAttributes } from "./traverseAttributes.mts";
 
 describe("traverseAttributes", () => {
@@ -10,87 +11,65 @@ describe("traverseAttributes", () => {
     vi.clearAllMocks();
   });
 
-  it("executes rules for attributes on the root and descendant elements", () => {
-    const root = document.createElement("div");
-    root.setAttribute("id", "root");
-
-    const child = document.createElement("span");
-    child.setAttribute("class", "child");
-
-    const grandchild = document.createElement("button");
-    grandchild.setAttribute("disabled", "");
-
-    child.append(grandchild);
-    root.append(child);
-
-    const context = {} as AttrContext;
-
-    traverseAttributes(1, [root], context);
-
-    expect(executeRules).toHaveBeenCalledTimes(3);
-    expect(executeRules).toHaveBeenNthCalledWith(1, 1, root, "id", context);
-    expect(executeRules).toHaveBeenNthCalledWith(2, 1, child, "class", context);
-    expect(executeRules).toHaveBeenNthCalledWith(
-      3,
-      1,
-      grandchild,
-      "disabled",
-      context,
-    );
-  });
-
-  it("traverses each element in an array-like collection", () => {
+  it("executes rules for every attribute on each element and descendant", () => {
     const first = document.createElement("div");
     first.setAttribute("id", "first");
+    first.setAttribute("class", "one");
 
-    const second = document.createElement("span");
-    second.setAttribute("title", "second");
+    const child = document.createElement("span");
+    child.setAttribute("title", "child");
+    first.append(child);
 
-    const nodes = { 0: first, 1: second, length: 2 };
+    const second = document.createElement("p");
+    second.setAttribute("data-test", "second");
 
-    traverseAttributes(1, nodes);
+    traverseAttributes(7, [first, second]);
 
-    expect(executeRules).toHaveBeenCalledTimes(2);
-    expect(executeRules).toHaveBeenNthCalledWith(1, 1, first, "id", undefined);
-    expect(executeRules).toHaveBeenNthCalledWith(
-      2,
+    expect(mocks.executeRules.mock.calls).toEqual([
+      [7, first, "id", undefined],
+      [7, first, "class", undefined],
+      [7, child, "title", undefined],
+      [7, second, "data-test", undefined],
+    ]);
+  });
+
+  it("passes the supplied context to executeRules", () => {
+    const el = document.createElement("input");
+    el.setAttribute("name", "email");
+
+    const context = { formData: new FormData() };
+
+    traverseAttributes(3, [el], context);
+
+    expect(mocks.executeRules).toHaveBeenCalledWith(3, el, "name", context);
+  });
+
+  it("includes the root element when it is an element", () => {
+    const el = document.createElement("div");
+    el.setAttribute("title", "root");
+
+    traverseAttributes(1, [el]);
+
+    expect(mocks.executeRules).toHaveBeenCalledExactlyOnceWith(
       1,
-      second,
+      el,
       "title",
       undefined,
     );
   });
 
-  it("skips nodes that are not elements", () => {
+  it("does not execute rules for nodes without element descendants", () => {
     const text = document.createTextNode("text");
     const comment = document.createComment("comment");
-    const el = document.createElement("div");
-    el.setAttribute("id", "element");
 
-    traverseAttributes(1, [text, comment, el]);
+    traverseAttributes(1, [text, comment]);
 
-    expect(executeRules).toHaveBeenCalledOnce();
-    expect(executeRules).toHaveBeenCalledWith(1, el, "id", undefined);
+    expect(mocks.executeRules).not.toHaveBeenCalled();
   });
 
-  it("does nothing for an empty collection", () => {
+  it("handles an empty node collection", () => {
     traverseAttributes(1, []);
 
-    expect(executeRules).not.toHaveBeenCalled();
-  });
-
-  it("does nothing when an element has no attributes", () => {
-    traverseAttributes(1, [document.createElement("div")]);
-
-    expect(executeRules).not.toHaveBeenCalled();
-  });
-
-  it("uses the supplied mutation mask", () => {
-    const el = document.createElement("div");
-    el.setAttribute("id", "test");
-
-    traverseAttributes(42, [el]);
-
-    expect(executeRules).toHaveBeenCalledWith(42, el, "id", undefined);
+    expect(mocks.executeRules).not.toHaveBeenCalled();
   });
 });

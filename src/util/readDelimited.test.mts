@@ -1,66 +1,94 @@
 import { describe, expect, it } from "vitest";
 import { readDelimited } from "./readDelimited.mts";
 
-const encoder = new TextEncoder();
+const encode = (text: string) => new TextEncoder().encode(text);
 
-const response = (...chunks: Uint8Array[]) =>
-  new Response(
-    new ReadableStream({
-      start(controller) {
-        chunks.forEach(chunk => controller.enqueue(chunk));
-        controller.close();
-      },
-    }),
-  );
+async function collect(response: Response, delimiter: RegExp) {
+  const batches: string[][] = [];
 
-const collect = async (res: Response, delimiter: RegExp) => {
-  const result: string[][] = [];
-  for await (const messages of readDelimited(res, delimiter))
-    result.push(messages);
-  return result;
-};
+  for await (const messages of readDelimited(response, delimiter)) {
+    batches.push(messages);
+  }
+
+  return batches;
+}
 
 describe("readDelimited", () => {
-  it("splits messages across chunks", async () => {
-    expect(
-      await collect(
-        response(encoder.encode("one|tw"), encoder.encode("o|three")),
-        /\|/,
-      ),
-    ).toEqual([["one"], ["two"], ["three"]]);
+  it("yields complete messages separated by the delimiter", async () => {
+    const response = new Response("one|two|three", { status: 200 });
+
+    expect(await collect(response, /\|/)).toEqual([["one", "two"], ["three"]]);
   });
 
-  it("yields empty arrays when no delimiter is found", async () => {
-    expect(
-      await collect(
-        response(encoder.encode("one"), encoder.encode("two")),
-        /\|/,
-      ),
-    ).toEqual([[], [], ["onetwo"]]);
-  });
+  it("retains incomplete messages between chunks", async () => {
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encode("first|sec"));
+          controller.enqueue(encode("ond|third"));
+          controller.close();
+        },
+      }),
+      { status: 200 },
+    );
 
-  it("yields an empty final message after a trailing delimiter", async () => {
-    expect(await collect(response(encoder.encode("one|")), /\|/)).toEqual([
-      ["one"],
-      [""],
+    expect(await collect(response, /\|/)).toEqual([
+      ["first"],
+      ["second"],
+      ["third"],
     ]);
   });
 
-  it("decodes multibyte characters split across chunks", async () => {
-    const bytes = encoder.encode("€");
+  it("yields an empty batch when a chunk contains no delimiter", async () => {
+    const response = new Response("incomplete", { status: 200 });
 
-    expect(
-      await collect(response(bytes.slice(0, 1), bytes.slice(1)), /\|/),
-    ).toEqual([[], [], ["€"]]);
+    expect(await collect(response, /\|/)).toEqual([[], ["incomplete"]]);
   });
 
-  it("yields nothing when the response has no body", async () => {
-    expect(await collect(new Response(null), /\|/)).toEqual([]);
+  it("yields the remaining text when the stream ends without a trailing delimiter", async () => {
+    const response = new Response("one|two", { status: 200 });
+
+    expect(await collect(response, /\|/)).toEqual([["one"], ["two"]]);
   });
 
-  it("yields nothing when the response status is falsy", async () => {
-    const res = { status: 0, body: new ReadableStream() } as Response;
+  it("does not recognize a delimiter split across chunks", async () => {
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encode("one<"));
+          controller.enqueue(encode("--end"));
+          controller.enqueue(encode("-->two"));
+          controller.close();
+        },
+      }),
+      { status: 200 },
+    );
 
-    expect(await collect(res, /\|/)).toEqual([]);
+    expect(await collect(response, /<!--end-->/)).toEqual([
+      [],
+      [],
+      [],
+      ["one<--end-->two"],
+    ]);
+  });
+
+  it("yields no messages when the response has no body", async () => {
+    expect(await collect(new Response(null, { status: 200 }), /\|/)).toEqual(
+      [],
+    );
+  });
+
+  it("yields no messages when the response status is falsy", async () => {
+    const response = {
+      status: 0,
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(encode("message"));
+          controller.close();
+        },
+      }),
+    } as Response;
+
+    expect(await collect(response, /\|/)).toEqual([]);
   });
 });

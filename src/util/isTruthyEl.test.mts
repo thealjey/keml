@@ -1,50 +1,37 @@
 import { describe, expect, it } from "vitest";
+
 import { isTruthyEl } from "./isTruthyEl.mts";
 
 describe("isTruthyEl", () => {
-  it("uses checked for checkboxes", () => {
-    expect(isTruthyEl({ type: "checkbox", checked: false })).toBe(false);
+  it("checks checkbox and radio controls using checked", () => {
+    expect(isTruthyEl({ type: "checkbox", checked: true })).toBe(true);
+    expect(isTruthyEl({ type: "radio", checked: false })).toBe(false);
   });
 
-  it("uses checked for radio buttons", () => {
-    expect(isTruthyEl({ type: "radio", checked: true })).toBe(true);
+  it("checks file inputs using the selected file count", () => {
+    expect(isTruthyEl({ type: "file", files: [new File([], "a")] })).toBe(1);
+    expect(isTruthyEl({ type: "file", files: [] })).toBe(0);
+    expect(isTruthyEl({ type: "file", files: null })).toBeUndefined();
   });
 
-  it("uses files.length for file inputs", () => {
-    expect(isTruthyEl({ type: "file", files: [1, 2] })).toBe(2);
-  });
-
-  it("returns undefined when file inputs have no files", () => {
-    expect(isTruthyEl({ type: "file" })).toBeUndefined();
-  });
-
-  it("uses src for image inputs", () => {
+  it("checks image inputs using src", () => {
     expect(isTruthyEl({ type: "image", src: "image.png" })).toBe("image.png");
+    expect(isTruthyEl({ type: "image", src: "" })).toBe("");
   });
 
-  it("uses value for other typed elements", () => {
-    expect(isTruthyEl({ type: "text", checked: true, value: "" })).toBe("");
+  it("checks other typed controls using value", () => {
+    expect(isTruthyEl({ type: "text", value: "hello" })).toBe("hello");
+    expect(isTruthyEl({ type: "text", value: "" })).toBe("");
   });
 
-  it("uses checked when available", () => {
-    expect(isTruthyEl({ checked: false, files: [1], src: "image.png" })).toBe(
-      false,
-    );
-  });
-
-  it("uses files.length when checked is absent", () => {
-    expect(isTruthyEl({ files: [1, 2], src: "image.png" })).toBe(2);
-  });
-
-  it("returns undefined when files are absent", () => {
-    expect(isTruthyEl({ files: undefined })).toBeUndefined();
-  });
-
-  it("uses src when checked and files are absent", () => {
+  it("checks untyped elements using checked, files, or src when present", () => {
+    expect(isTruthyEl({ checked: true })).toBe(true);
+    expect(isTruthyEl({ files: [new File([], "a")] })).toBe(1);
     expect(isTruthyEl({ src: "image.png" })).toBe("image.png");
   });
 
-  it("falls back to value", () => {
+  it("falls back to value when no other property is present", () => {
+    expect(isTruthyEl({ value: "hello" })).toBe("hello");
     expect(isTruthyEl({ value: "" })).toBe("");
   });
 });

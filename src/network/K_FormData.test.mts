@@ -1,119 +1,140 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  MutationType: { SERIALIZE: 128 },
+  traverseAttributes: vi.fn(),
+}));
+
+vi.mock("../data.mts", () => ({ MutationType: mocks.MutationType }));
+
+vi.mock("../runtime/traverseAttributes.mts", () => ({
+  traverseAttributes: mocks.traverseAttributes,
+}));
+
 import { K_FormData } from "./K_FormData.mts";
 
 describe("K_FormData", () => {
-  it("collects native form data and KEML values from a form", () => {
-    const form = document.createElement("form");
+  beforeEach(() => {
+    mocks.traverseAttributes.mockClear();
+  });
 
-    form.innerHTML = `
-      <input name="input" value="native">
-      <div name="custom" value="keml"></div>
-    `;
+  it("constructs form data directly from a form element", () => {
+    const form = document.createElement("form");
+    const input = document.createElement("input");
+    input.name = "username";
+    input.value = "keml";
+    form.append(input);
 
     const data = new K_FormData(form);
 
-    expect(data.get("input")).toBe("native");
-    expect(data.get("custom")).toBe("keml");
+    expect(data.get("username")).toBe("keml");
+    expect(mocks.traverseAttributes).toHaveBeenCalledOnce();
+    expect(mocks.traverseAttributes).toHaveBeenCalledWith(
+      mocks.MutationType.SERIALIZE,
+      [form],
+      { formData: data },
+    );
   });
 
-  it("collects native form data and KEML values from cloned contents", () => {
-    const container = document.createElement("div");
-
-    container.innerHTML = `
-      <input name="input" value="native">
-      <div name="custom" value="keml"></div>
-    `;
-
-    const data = new K_FormData(container);
-
-    expect(data.get("input")).toBe("native");
-    expect(data.get("custom")).toBe("keml");
-  });
-
-  it("collects controls from descendant forms", () => {
-    const container = document.createElement("div");
+  it("collects form data from a non-form element's cloned contents", () => {
+    const el = document.createElement("div");
     const form = document.createElement("form");
+    const input = document.createElement("input");
+    input.name = "username";
+    input.value = "keml";
+    form.append(input);
+    el.append(form);
 
-    form.innerHTML = `
-      <input name="input" value="native">
-      <div name="custom" value="keml"></div>
-    `;
+    const data = new K_FormData(el);
 
-    container.append(form);
+    expect(data.get("username")).toBe("keml");
 
-    const data = new K_FormData(container);
-
-    expect(data.get("input")).toBe("native");
-    expect(data.get("custom")).toBe("keml");
+    const forms = mocks.traverseAttributes.mock.calls[0]![1];
+    expect(forms).toHaveLength(2);
+    expect(forms[0]).not.toBe(form);
+    expect(forms[0].parentElement).toBeNull();
+    expect(forms[1].tagName).toBe("FORM");
+    expect(forms[1].firstElementChild).not.toBe(el);
+    expect(forms[1].firstElementChild?.tagName).toBe("DIV");
   });
 
-  it("collects values from nested form wrappers", () => {
-    const container = document.createElement("div");
+  it("unwraps nested forms in the cloned contents", () => {
+    const el = document.createElement("div");
     const outer = document.createElement("form");
     const inner = document.createElement("form");
+    const input = document.createElement("input");
 
-    outer.setAttribute("name", "outer");
-    outer.setAttribute("value", "outer-value");
-
-    inner.setAttribute("name", "inner");
-    inner.setAttribute("value", "inner-value");
-
-    inner.innerHTML = `
-      <input name="input" value="native">
-    `;
-
+    input.name = "field";
+    input.value = "value";
+    inner.append(input);
     outer.append(inner);
-    container.append(outer);
+    el.append(outer);
 
-    const data = new K_FormData(container);
+    const data = new K_FormData(el);
 
-    expect(data.get("outer")).toBe("outer-value");
-    expect(data.get("inner")).toBe("inner-value");
-    expect(data.get("input")).toBe("native");
+    expect(data.get("field")).toBe("value");
+
+    const forms = mocks.traverseAttributes.mock.calls[0]![1];
+    expect(forms).toHaveLength(3);
+    expect(forms[0]).not.toBe(outer);
+    expect(forms[1]).not.toBe(inner);
+    expect(forms[0].parentElement).toBeNull();
+    expect(forms[1].parentElement).toBeNull();
+    expect(forms[2].tagName).toBe("FORM");
   });
 
-  it("preserves multiple values with the same name", () => {
-    const container = document.createElement("div");
+  it("serializes the original form element", () => {
+    const form = document.createElement("form");
+    const input = document.createElement("input");
+    input.name = "field";
+    input.value = "native";
+    form.append(input);
 
-    container.innerHTML = `
-      <input name="item" value="native">
-      <div name="item" value="first"></div>
-      <div name="item" value="second"></div>
-    `;
+    const data = new K_FormData(form);
 
-    const data = new K_FormData(container);
-
-    expect(data.getAll("item")).toEqual(["native", "first", "second"]);
+    expect(mocks.traverseAttributes).toHaveBeenCalledWith(
+      mocks.MutationType.SERIALIZE,
+      [form],
+      { formData: data },
+    );
   });
 
-  it("does not mutate the original contents", () => {
-    const container = document.createElement("div");
+  it("serializes all cloned forms and the internal form", () => {
+    const el = document.createElement("div");
+    const first = document.createElement("form");
+    const second = document.createElement("form");
 
-    container.innerHTML = `
-      <form>
-        <input name="input" value="native">
-        <div name="custom" value="keml"></div>
-      </form>
-    `;
+    el.append(first, second);
 
-    const original = container.innerHTML;
+    const data = new K_FormData(el);
+    const forms = mocks.traverseAttributes.mock.calls[0]![1];
 
-    new K_FormData(container);
-
-    expect(container.innerHTML).toBe(original);
+    expect(forms).toHaveLength(3);
+    expect(forms[0]).not.toBe(first);
+    expect(forms[1]).not.toBe(second);
+    expect(forms[0].parentElement).toBeNull();
+    expect(forms[1].parentElement).toBeNull();
+    expect(forms[2].tagName).toBe("FORM");
+    expect(forms[2].firstElementChild?.tagName).toBe("DIV");
+    expect(mocks.traverseAttributes).toHaveBeenCalledWith(
+      mocks.MutationType.SERIALIZE,
+      forms,
+      { formData: data },
+    );
   });
 
-  it("does not retain data from previous instances", () => {
-    const first = document.createElement("div");
-    first.innerHTML = `<input name="item" value="first">`;
+  it("does not mutate the original element when collecting cloned contents", () => {
+    const el = document.createElement("div");
+    const form = document.createElement("form");
+    const input = document.createElement("input");
+    input.name = "field";
+    input.value = "value";
+    form.append(input);
+    el.append(form);
 
-    const second = document.createElement("div");
-    second.innerHTML = `<input name="item" value="second">`;
+    new K_FormData(el);
 
-    const firstData = new K_FormData(first);
-    const secondData = new K_FormData(second);
-
-    expect(firstData.get("item")).toBe("first");
-    expect(secondData.get("item")).toBe("second");
+    expect(el.querySelector("form")).toBe(form);
+    expect(form.querySelector("input")).toBe(input);
   });
 });

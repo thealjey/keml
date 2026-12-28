@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { matchesNameField } from "./matchesNameField.mts";
 
 describe("matchesNameField", () => {
-  it("matches equal values", () => {
-    expect(matchesNameField.call("foo", { name: "foo" })).toBe(true);
+  it("returns true when the current value equals the object's name", () => {
+    expect(matchesNameField.call("title", { name: "title" })).toBe(true);
   });
 
-  it("does not match different values", () => {
-    expect(matchesNameField.call("foo", { name: "bar" })).toBe(false);
+  it("returns false when the values differ", () => {
+    expect(matchesNameField.call("title", { name: "value" })).toBe(false);
   });
 
-  it("uses strict equality", () => {
+  it("compares values without coercion", () => {
     expect(matchesNameField.call(1, { name: "1" })).toBe(false);
+    expect(matchesNameField.call(1, { name: 1 })).toBe(true);
   });
 });

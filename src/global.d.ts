@@ -15,6 +15,11 @@ interface Element {
   sizeEntry: ResizeObserverEntry;
   observedIntersection: boolean;
   isIntersecting: boolean;
+  isDragging: boolean;
+  isDragOver: boolean;
+  isDropping: boolean;
+  allowedDrop: boolean;
+  formTransferItems: { setData(list: DataTransferItemList): Promise<void[]> };
 }
 
 interface Node {
@@ -35,9 +40,15 @@ interface Window {
   fireNavigate(): void;
 }
 
+interface DataTransferAccept extends Pick<DataTransferItem, "kind" | "type"> {
+  name: string;
+  file?: File | null;
+}
+
 /** Optional data available while processing an attribute rule. */
 interface AttrContext {
   formData?: FormData;
+  formTransferItems?: { push(el: Element): void };
 }
 
 /** Matches an attribute name using a string, regular expression, or alternatives. */
@@ -69,6 +80,7 @@ interface AttrRule {
   removedNode?: Handler;
   changed?: Handler;
   serialize?: Handler;
+  collectFormTransferItems?: Handler;
 }
 
 /** Contains the documents and status flags produced by a completed operation. */

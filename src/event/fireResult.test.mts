@@ -1,63 +1,57 @@
-import { describe, expect, it, vi } from "vitest";
-import {
-  failureEvent,
-  resultEvent,
-  successEvent,
-  timeoutEvent,
-} from "../data.mts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  failureEvent: {} as Event,
+  resultEvent: {} as Event,
+  successEvent: {} as Event,
+  timeoutEvent: {} as Event,
+}));
+
+vi.mock("../data.mts", () => mocks);
+
 import { fireResult } from "./fireResult.mts";
 
 describe("fireResult", () => {
-  it("dispatches success and result events", () => {
-    const el = document.createElement("div");
-    const listener = vi.fn();
+  const el = { dispatchEvent: vi.fn() };
 
-    el.addEventListener("success", listener);
-    el.addEventListener("result", listener);
-
-    fireResult({
-      el,
-      isFailure: false,
-      isTimeout: false,
-    } as any as RenderPayload);
-
-    expect(listener.mock.calls).toEqual([[successEvent], [resultEvent]]);
+  beforeEach(() => {
+    vi.resetAllMocks();
   });
 
-  it("dispatches failure and result events", () => {
-    const el = document.createElement("div");
-    const listener = vi.fn();
+  it("dispatches success followed by result when the operation succeeds", () => {
+    fireResult({ el, isFailure: false, isTimeout: false } as any);
 
-    el.addEventListener("failure", listener);
-    el.addEventListener("result", listener);
-
-    fireResult({
-      el,
-      isFailure: true,
-      isTimeout: false,
-    } as any as RenderPayload);
-
-    expect(listener.mock.calls).toEqual([[failureEvent], [resultEvent]]);
+    expect(el.dispatchEvent.mock.calls).toEqual([
+      [mocks.successEvent],
+      [mocks.resultEvent],
+    ]);
   });
 
-  it("dispatches timeout after failure when timed out", () => {
-    const el = document.createElement("div");
-    const listener = vi.fn();
+  it("dispatches failure followed by result when the operation fails", () => {
+    fireResult({ el, isFailure: true, isTimeout: false } as any);
 
-    el.addEventListener("failure", listener);
-    el.addEventListener("timeout", listener);
-    el.addEventListener("result", listener);
+    expect(el.dispatchEvent.mock.calls).toEqual([
+      [mocks.failureEvent],
+      [mocks.resultEvent],
+    ]);
+  });
 
-    fireResult({
-      el,
-      isFailure: true,
-      isTimeout: true,
-    } as any as RenderPayload);
+  it("dispatches failure, timeout and result when the operation times out", () => {
+    fireResult({ el, isFailure: true, isTimeout: true } as any);
 
-    expect(listener.mock.calls).toEqual([
-      [failureEvent],
-      [timeoutEvent],
-      [resultEvent],
+    expect(el.dispatchEvent.mock.calls).toEqual([
+      [mocks.failureEvent],
+      [mocks.timeoutEvent],
+      [mocks.resultEvent],
+    ]);
+  });
+
+  it("does not dispatch timeout when the operation succeeds", () => {
+    fireResult({ el, isFailure: false, isTimeout: true } as any);
+
+    expect(el.dispatchEvent.mock.calls).toEqual([
+      [mocks.successEvent],
+      [mocks.resultEvent],
     ]);
   });
 });

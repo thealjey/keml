@@ -30,6 +30,14 @@ export const resolveStateActions = () => {
       (attr = attribute(el, "if:intersects")) &&
       actions2d.push(attr.value);
 
+    el.isDragging &&
+      (attr = attribute(el, "if:dragging")) &&
+      actions2d.push(attr.value);
+
+    el.isDropping &&
+      (attr = attribute(el, "if:dropping")) &&
+      actions2d.push(attr.value);
+
     el.resolverQueue?.isLoading &&
       (attr = attribute(el, "if:loading")) &&
       actions2d.push(attr.value);

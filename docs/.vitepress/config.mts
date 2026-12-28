@@ -202,6 +202,8 @@ export default defineConfig({
                 { text: "invalid", link: "/api/state/invalid" },
                 { text: "value", link: "/api/state/value" },
                 { text: "intersects", link: "/api/state/intersects" },
+                { text: "dragging", link: "/api/state/dragging" },
+                { text: "dropping", link: "/api/state/dropping" },
               ],
             },
             {
@@ -224,6 +226,46 @@ export default defineConfig({
               ],
             },
             { text: "log", link: "/api/log" },
+            {
+              text: "Drag and Drop",
+              link: "/api/dnd/",
+              collapsed: true,
+              items: [
+                {
+                  text: "draggable",
+                  link: "/api/dnd/draggable/",
+                  collapsed: true,
+                  items: [
+                    { text: "accept", link: "/api/dnd/draggable/accept" },
+                    {
+                      text: "effect-allowed",
+                      link: "/api/dnd/draggable/effect-allowed",
+                    },
+                    {
+                      text: "drag-image",
+                      collapsed: true,
+                      link: "/api/dnd/draggable/drag-image/",
+                      items: [
+                        {
+                          text: "drag-image-x",
+                          link: "/api/dnd/draggable/drag-image/drag-image-x",
+                        },
+                        {
+                          text: "drag-image-y",
+                          link: "/api/dnd/draggable/drag-image/drag-image-y",
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  text: "dropzone",
+                  link: "/api/dnd/dropzone/",
+                  collapsed: true,
+                  items: [{ text: "accept", link: "/api/dnd/dropzone/accept" }],
+                },
+              ],
+            },
           ],
         },
         {
@@ -235,6 +277,7 @@ export default defineConfig({
             { text: "Polling", link: "/api/recipes/polling" },
             { text: "Chart", link: "/api/recipes/chart" },
             { text: "Virtualization", link: "/api/recipes/virtualization" },
+            { text: "Kanban Board", link: "/api/recipes/kanban" },
           ],
         },
         { text: "Attributes", link: "/api/attributes" },

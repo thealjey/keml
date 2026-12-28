@@ -1,19 +1,38 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  notNil: vi.fn((value: unknown) => value != null),
+}));
+
+vi.mock("./notNil.mts", () => ({ notNil: mocks.notNil }));
+
 import { attribute } from "./attribute.mts";
 
 describe("attribute", () => {
-  it("returns the attribute without changing it", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns an existing attribute by name", () => {
     const el = document.createElement("div");
     el.setAttribute("title", "hello");
 
-    expect(attribute(el, "title")).toBe(el.getAttributeNode("title"));
-    expect(attribute(el, "missing")).toBeNull();
+    expect(attribute(el, "title")?.value).toBe("hello");
+  });
 
-    const attr = document.createAttribute("id");
+  it("returns null when the attribute does not exist", () => {
+    expect(attribute(document.createElement("div"), "missing")).toBeNull();
+  });
+
+  it("returns the supplied Attr", () => {
+    const el = document.createElement("div");
+    el.setAttribute("title", "hello");
+    const attr = el.getAttributeNode("title")!;
+
     expect(attribute(el, attr)).toBe(attr);
   });
 
-  it("adds an attribute when it doesn't exist", () => {
+  it("creates an attribute when setting a value", () => {
     const el = document.createElement("div");
 
     attribute(el, "title", "hello");
@@ -21,7 +40,7 @@ describe("attribute", () => {
     expect(el.getAttribute("title")).toBe("hello");
   });
 
-  it("doesn't add an attribute for a null value", () => {
+  it("does not create an attribute when setting null", () => {
     const el = document.createElement("div");
 
     attribute(el, "title", null);
@@ -29,7 +48,26 @@ describe("attribute", () => {
     expect(el.hasAttribute("title")).toBe(false);
   });
 
-  it("removes an existing attribute for a null value", () => {
+  it("updates an existing attribute when its value differs", () => {
+    const el = document.createElement("div");
+    el.setAttribute("title", "before");
+
+    attribute(el, "title", "after");
+
+    expect(el.getAttribute("title")).toBe("after");
+  });
+
+  it("does not change an attribute when its value is unchanged", () => {
+    const el = document.createElement("div");
+    el.setAttribute("title", "same");
+    const attr = el.getAttributeNode("title")!;
+
+    attribute(el, "title", "same");
+
+    expect(el.getAttributeNode("title")).toBe(attr);
+  });
+
+  it("removes an existing attribute by name", () => {
     const el = document.createElement("div");
     el.setAttribute("title", "hello");
 
@@ -38,16 +76,17 @@ describe("attribute", () => {
     expect(el.hasAttribute("title")).toBe(false);
   });
 
-  it("updates an existing attribute when its value changes", () => {
+  it("removes an existing attribute by Attr", () => {
     const el = document.createElement("div");
-    el.setAttribute("title", "old");
+    el.setAttribute("title", "hello");
+    const attr = el.getAttributeNode("title")!;
 
-    attribute(el, "title", "new");
+    attribute(el, attr, null);
 
-    expect(el.getAttribute("title")).toBe("new");
+    expect(el.hasAttribute("title")).toBe(false);
   });
 
-  it("synchronizes the value property", () => {
+  it("synchronizes the value property, including null as an empty string", () => {
     const el = document.createElement("input");
 
     attribute(el, "value", "hello");
@@ -77,32 +116,33 @@ describe("attribute", () => {
     expect(el.selected).toBe(false);
   });
 
-  it("accepts an Attr when setting its value", () => {
+  it("does not synchronize properties when the element has no matching property", () => {
     const el = document.createElement("div");
-    const attr = document.createAttribute("title");
-    el.setAttributeNode(attr);
 
-    attribute(el, attr, "hello");
+    attribute(el, "checked", "");
 
-    expect(el.getAttribute("title")).toBe("hello");
+    expect(el.hasAttribute("checked")).toBe(true);
+    expect(mocks.notNil).not.toHaveBeenCalled();
   });
 
-  it("doesn't update an attribute when its value is unchanged", () => {
-    const el = document.createElement("div");
-    el.setAttribute("title", "hello");
-    const attr = el.getAttributeNode("title");
+  it("uses notNil to resolve checked and selected values", () => {
+    const input = document.createElement("input");
+    const option = document.createElement("option");
 
-    attribute(el, attr!, "hello");
+    attribute(input, "checked", "");
+    attribute(option, "selected", "");
 
-    expect(el.getAttributeNode("title")).toBe(attr);
+    expect(mocks.notNil).toHaveBeenCalledTimes(2);
+    expect(mocks.notNil).toHaveBeenNthCalledWith(1, "");
+    expect(mocks.notNil).toHaveBeenNthCalledWith(2, "");
   });
 
-  it("updates the property when it differs from the resolved value", () => {
+  it("updates the DOM property when it differs from the resolved value", () => {
     const el = document.createElement("input");
-    el.value = "dirty";
+    el.value = "previous";
 
-    attribute(el, "value", "hello");
+    attribute(el, "value", "next");
 
-    expect(el.value).toBe("hello");
+    expect(el.value).toBe("next");
   });
 });

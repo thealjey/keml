@@ -1,82 +1,149 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ attribute: vi.fn() }));
+
+vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
 
 import { writeScrollAxis } from "./writeScrollAxis.mts";
 
 describe("writeScrollAxis", () => {
-  it("does nothing when the attribute is missing", () => {
-    const el = document.createElement("div");
-    const options: ScrollToOptions = {};
+  let el: HTMLElement;
+  let options: ScrollToOptions;
 
+  beforeEach(() => {
+    mocks.attribute.mockReset();
+    mocks.attribute.mockReturnValue(null);
+
+    el = document.createElement("div");
+    options = {};
+  });
+
+  it("does nothing when the attribute is absent", () => {
     writeScrollAxis(el, options, "top");
 
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "top");
     expect(options).toEqual({});
   });
 
   it("does nothing when the attribute is empty", () => {
-    const el = document.createElement("div");
-    el.setAttribute("top", "");
-    const options: ScrollToOptions = {};
+    mocks.attribute.mockReturnValue({ value: "" });
 
     writeScrollAxis(el, options, "top");
 
     expect(options).toEqual({});
   });
 
-  it("converts numeric values", () => {
-    const el = document.createElement("div");
-    el.setAttribute("top", "42");
-    const options: ScrollToOptions = {};
+  it("writes a numeric top position", () => {
+    mocks.attribute.mockReturnValue({ value: "120" });
 
     writeScrollAxis(el, options, "top");
 
-    expect(options).toEqual({ top: 42 });
+    expect(options).toEqual({ top: 120 });
   });
 
-  it("sets the axis to zero for start", () => {
-    const el = document.createElement("div");
-    el.setAttribute("left", "start");
-    const options: ScrollToOptions = {};
+  it("writes a numeric left position", () => {
+    mocks.attribute.mockReturnValue({ value: "45.5" });
 
     writeScrollAxis(el, options, "left");
 
-    expect(options).toEqual({ left: 0 });
+    expect(options).toEqual({ left: 45.5 });
   });
 
-  it("sets the axis to the truncated midpoint for center", () => {
-    const el = document.createElement("div");
-    el.setAttribute("top", "center");
-    Object.defineProperties(el, {
-      scrollHeight: { value: 101 },
-      clientHeight: { value: 20 },
-    });
-    const options: ScrollToOptions = {};
+  it("writes zero for the start position", () => {
+    mocks.attribute.mockReturnValue({ value: "start" });
 
     writeScrollAxis(el, options, "top");
 
-    expect(options).toEqual({ top: 40 });
+    expect(options).toEqual({ top: 0 });
   });
 
-  it("sets the axis to the full scroll range for end", () => {
-    const el = document.createElement("div");
-    el.setAttribute("left", "end");
+  it("writes the midpoint of the vertical scroll range", () => {
     Object.defineProperties(el, {
-      scrollWidth: { value: 300 },
-      clientWidth: { value: 100 },
+      scrollHeight: { configurable: true, value: 500 },
+      clientHeight: { configurable: true, value: 100 },
     });
-    const options: ScrollToOptions = {};
+    mocks.attribute.mockReturnValue({ value: "center" });
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 200 });
+  });
+
+  it("truncates the midpoint of an odd vertical scroll range", () => {
+    Object.defineProperties(el, {
+      scrollHeight: { configurable: true, value: 501 },
+      clientHeight: { configurable: true, value: 100 },
+    });
+    mocks.attribute.mockReturnValue({ value: "center" });
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 200 });
+  });
+
+  it("writes the end of the vertical scroll range", () => {
+    Object.defineProperties(el, {
+      scrollHeight: { configurable: true, value: 500 },
+      clientHeight: { configurable: true, value: 100 },
+    });
+    mocks.attribute.mockReturnValue({ value: "end" });
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 400 });
+  });
+
+  it("writes the midpoint of the horizontal scroll range", () => {
+    Object.defineProperties(el, {
+      scrollWidth: { configurable: true, value: 700 },
+      clientWidth: { configurable: true, value: 200 },
+    });
+    mocks.attribute.mockReturnValue({ value: "center" });
 
     writeScrollAxis(el, options, "left");
 
-    expect(options).toEqual({ left: 200 });
+    expect(options).toEqual({ left: 250 });
   });
 
-  it("leaves options unchanged for an unrecognized value", () => {
-    const el = document.createElement("div");
-    el.setAttribute("top", "nearest");
-    const options: ScrollToOptions = { top: 12 };
+  it("writes the end of the horizontal scroll range", () => {
+    Object.defineProperties(el, {
+      scrollWidth: { configurable: true, value: 700 },
+      clientWidth: { configurable: true, value: 200 },
+    });
+    mocks.attribute.mockReturnValue({ value: "end" });
+
+    writeScrollAxis(el, options, "left");
+
+    expect(options).toEqual({ left: 500 });
+  });
+
+  it("leaves options unchanged for an unrecognized named position", () => {
+    mocks.attribute.mockReturnValue({ value: "middle" });
 
     writeScrollAxis(el, options, "top");
 
-    expect(options).toEqual({ top: 12 });
+    expect(options).toEqual({});
+  });
+
+  it("preserves an existing axis value for an unrecognized position", () => {
+    options.top = 25;
+    mocks.attribute.mockReturnValue({ value: "middle" });
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 25 });
+  });
+
+  it("preserves the other axis when writing a position", () => {
+    options.left = 30;
+    mocks.attribute.mockReturnValue({ value: "end" });
+    Object.defineProperties(el, {
+      scrollHeight: { configurable: true, value: 300 },
+      clientHeight: { configurable: true, value: 100 },
+    });
+
+    writeScrollAxis(el, options, "top");
+
+    expect(options).toEqual({ top: 200, left: 30 });
   });
 });

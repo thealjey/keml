@@ -1,141 +1,223 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../data.mts", () => ({
-  linkElements: new Set<Element>(),
-  refElements: new Set<Element>(),
+const mocks = vi.hoisted(() => ({
+  linkElements: [] as Element[],
+  refElements: [] as Element[],
+  attribute: vi.fn(),
+  hasToken: vi.fn(),
+  readLiveValue: vi.fn(),
 }));
 
-import { linkElements, refElements } from "../data.mts";
+vi.mock("../data.mts", () => ({
+  linkElements: mocks.linkElements,
+  refElements: mocks.refElements,
+}));
+
+vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
+
+vi.mock("../util/hasToken.mts", () => ({ hasToken: mocks.hasToken }));
+
+vi.mock("../util/readLiveValue.mts", () => ({
+  readLiveValue: mocks.readLiveValue,
+}));
+
 import { syncReferences } from "./syncReferences.mts";
 
 describe("syncReferences", () => {
+  const createElement = (attributes: Record<string, string> = {}) => {
+    const el = document.createElement("div");
+
+    for (const [name, value] of Object.entries(attributes)) {
+      el.setAttribute(name, value);
+    }
+
+    return el;
+  };
+
   beforeEach(() => {
-    linkElements.clear();
-    refElements.clear();
+    mocks.linkElements.length = 0;
+    mocks.refElements.length = 0;
+
+    mocks.attribute.mockReset();
+    mocks.hasToken.mockReset();
+    mocks.readLiveValue.mockReset();
+
+    mocks.hasToken.mockImplementation((actions: string, token: string) =>
+      actions.split(/\s+/).includes(token),
+    );
   });
 
-  it("synchronizes a reference's live property", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:value", "update");
-
-    const ref = document.createElement("input");
-    ref.setAttribute("ref:value", "update");
-    ref.value = "live value";
-
-    linkElements.add(link);
-    refElements.add(ref);
+  it("does nothing when there are no link elements", () => {
+    mocks.refElements.push(createElement({ "ref:title": "title" }));
 
     syncReferences();
 
-    expect(link.getAttribute("value")).toBe("live value");
+    expect(mocks.attribute).not.toHaveBeenCalled();
+    expect(mocks.hasToken).not.toHaveBeenCalled();
+    expect(mocks.readLiveValue).not.toHaveBeenCalled();
   });
 
-  it("falls back to the reference attribute when no live property exists", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:data-custom", "update");
+  it("ignores attributes without the link prefix", () => {
+    mocks.linkElements.push(
+      createElement({ title: "title", "data-title": "title" }),
+    );
 
-    const ref = document.createElement("div");
-    ref.setAttribute("ref:data-custom", "update");
-    ref.setAttribute("data-custom", "attribute value");
-
-    linkElements.add(link);
-    refElements.add(ref);
+    mocks.refElements.push(createElement({ "ref:title": "title" }));
 
     syncReferences();
 
-    expect(link.getAttribute("data-custom")).toBe("attribute value");
+    expect(mocks.hasToken).not.toHaveBeenCalled();
+    expect(mocks.readLiveValue).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("ignores references whose actions do not match", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:value", "update");
+  it("copies the live referenced value to the linked attribute", () => {
+    const link = createElement({ "link:title": "title" });
+    const ref = createElement({ "ref:title": "title" });
+    const liveValue = "Current title";
 
-    const ref = document.createElement("input");
-    ref.setAttribute("ref:value", "other");
-    ref.value = "live value";
-
-    linkElements.add(link);
-    refElements.add(ref);
+    mocks.linkElements.push(link);
+    mocks.refElements.push(ref);
+    mocks.readLiveValue.mockReturnValue(liveValue);
 
     syncReferences();
 
-    expect(link.hasAttribute("value")).toBe(false);
+    expect(mocks.hasToken).toHaveBeenCalledWith("title", "title");
+    expect(mocks.readLiveValue).toHaveBeenCalledWith(ref, "title");
+    expect(mocks.attribute).toHaveBeenCalledWith(link, "title", liveValue);
   });
 
-  it("matches tokens within a reference action list", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:value", "update");
+  it("does not copy a value when the reference does not contain the action token", () => {
+    const link = createElement({ "link:title": "title" });
+    const ref = createElement({ "ref:title": "description" });
 
-    const ref = document.createElement("input");
-    ref.setAttribute("ref:value", "other update another");
-    ref.value = "live value";
-
-    linkElements.add(link);
-    refElements.add(ref);
+    mocks.linkElements.push(link);
+    mocks.refElements.push(ref);
 
     syncReferences();
 
-    expect(link.getAttribute("value")).toBe("live value");
+    expect(mocks.hasToken).toHaveBeenCalledWith("description", "title");
+    expect(mocks.readLiveValue).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("uses the last matching reference value", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:value", "update");
+  it("ignores reference attributes without the ref prefix", () => {
+    const link = createElement({ "link:title": "title" });
+    const ref = createElement({ title: "title", "data-title": "title" });
 
-    const first = document.createElement("input");
-    first.setAttribute("ref:value", "update");
-    first.value = "first";
-
-    const second = document.createElement("input");
-    second.setAttribute("ref:value", "update");
-    second.value = "second";
-
-    linkElements.add(link);
-    refElements.add(first);
-    refElements.add(second);
+    mocks.linkElements.push(link);
+    mocks.refElements.push(ref);
 
     syncReferences();
 
-    expect(link.getAttribute("value")).toBe("second");
+    expect(mocks.hasToken).not.toHaveBeenCalled();
+    expect(mocks.readLiveValue).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("synchronizes multiple linked attributes independently", () => {
-    const link = document.createElement("div");
-    link.setAttribute("link:title", "update-title");
-    link.setAttribute("link:placeholder", "update-placeholder");
+  it("checks every reference element", () => {
+    const link = createElement({ "link:title": "title" });
+    const firstRef = createElement({ "ref:title": "description" });
+    const secondRef = createElement({ "ref:title": "title" });
+    const liveValue = "Second reference";
 
-    const ref = document.createElement("input");
-    ref.setAttribute("ref:title", "update-title");
-    ref.setAttribute("ref:placeholder", "update-placeholder");
-    ref.title = "title value";
-    ref.placeholder = "placeholder value";
-
-    linkElements.add(link);
-    refElements.add(ref);
+    mocks.linkElements.push(link);
+    mocks.refElements.push(firstRef, secondRef);
+    mocks.readLiveValue.mockReturnValue(liveValue);
 
     syncReferences();
 
-    expect(link.getAttribute("title")).toBe("title value");
-    expect(link.getAttribute("placeholder")).toBe("placeholder value");
+    expect(mocks.hasToken).toHaveBeenCalledTimes(2);
+    expect(mocks.readLiveValue).toHaveBeenCalledTimes(1);
+    expect(mocks.readLiveValue).toHaveBeenCalledWith(secondRef, "title");
+    expect(mocks.attribute).toHaveBeenCalledTimes(1);
+    expect(mocks.attribute).toHaveBeenCalledWith(link, "title", liveValue);
   });
 
-  it("ignores attributes without link: or ref: prefixes", () => {
-    const link = document.createElement("div");
-    link.setAttribute("value", "unchanged");
+  it("checks every ref attribute on each reference element", () => {
+    const link = createElement({ "link:title": "title" });
+    const ref = createElement({
+      "ref:title": "title",
+      "ref:description": "title",
+    });
 
-    const ref = document.createElement("input");
-    ref.setAttribute("value", "update");
-    ref.value = "live value";
-
-    linkElements.add(link);
-    refElements.add(ref);
+    mocks.linkElements.push(link);
+    mocks.refElements.push(ref);
+    mocks.readLiveValue
+      .mockReturnValueOnce("First value")
+      .mockReturnValueOnce("Second value");
 
     syncReferences();
 
-    expect(link.getAttribute("value")).toBe("unchanged");
+    expect(mocks.readLiveValue).toHaveBeenNthCalledWith(1, ref, "title");
+    expect(mocks.readLiveValue).toHaveBeenNthCalledWith(2, ref, "description");
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      1,
+      link,
+      "title",
+      "First value",
+    );
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      2,
+      link,
+      "title",
+      "Second value",
+    );
   });
 
-  it("does nothing when there are no links or references", () => {
-    expect(() => syncReferences()).not.toThrow();
+  it("processes multiple link attributes independently", () => {
+    const link = createElement({
+      "link:title": "title",
+      "link:class": "class",
+    });
+    const ref = createElement({ "ref:title": "title", "ref:class": "class" });
+
+    mocks.linkElements.push(link);
+    mocks.refElements.push(ref);
+    mocks.readLiveValue
+      .mockReturnValueOnce("Updated title")
+      .mockReturnValueOnce("Updated class");
+
+    syncReferences();
+
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      1,
+      link,
+      "title",
+      "Updated title",
+    );
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      2,
+      link,
+      "class",
+      "Updated class",
+    );
+  });
+
+  it("processes multiple link elements independently", () => {
+    const firstLink = createElement({ "link:title": "title" });
+    const secondLink = createElement({ "link:title": "title" });
+    const ref = createElement({ "ref:title": "title" });
+
+    mocks.linkElements.push(firstLink, secondLink);
+    mocks.refElements.push(ref);
+    mocks.readLiveValue
+      .mockReturnValueOnce("First value")
+      .mockReturnValueOnce("Second value");
+
+    syncReferences();
+
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      1,
+      firstLink,
+      "title",
+      "First value",
+    );
+    expect(mocks.attribute).toHaveBeenNthCalledWith(
+      2,
+      secondLink,
+      "title",
+      "Second value",
+    );
   });
 });

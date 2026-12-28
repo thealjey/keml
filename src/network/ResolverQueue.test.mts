@@ -1,287 +1,364 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  multiplex: undefined as string | undefined,
   jobs: [] as any[],
-  pushRenderPayload: vi.fn(),
+  urls: [] as any[],
+  nextJob: undefined as any,
   markStateDirty: vi.fn(),
+  attribute: vi.fn(),
+  pushRenderPayload: vi.fn(),
 }));
 
-vi.mock("../data.mts", () => ({
-  markStateDirty: mocks.markStateDirty,
-  renderQueue: [],
-}));
+vi.mock("../data.mts", () => ({ markStateDirty: mocks.markStateDirty }));
+
+vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
 
 vi.mock("../util/bind.mts", () => ({
   pushRenderPayload: mocks.pushRenderPayload,
 }));
 
+vi.mock("./K_URL.mts", () => ({
+  K_URL: class {
+    el: Element;
+
+    constructor(el: Element) {
+      this.el = el;
+      mocks.urls.push(this);
+    }
+  },
+}));
+
 vi.mock("./ResolverJob.mts", () => ({
   ResolverJob: class {
-    el: Element;
-    isLoading = false;
-    isFailure = false;
-    isTimeout = false;
-    docs: Document[] = [];
+    isLoading: boolean;
+    isFailure: boolean;
+    isTimeout: boolean;
     abort = vi.fn();
     start = vi.fn();
-    onUpdate: () => void;
+    consume: ReturnType<typeof vi.fn>;
 
     constructor(
       public url: any,
-      onUpdate: () => void,
+      public onUpdate: () => void,
     ) {
-      this.el = url.el;
-      this.onUpdate = onUpdate;
+      const config = mocks.nextJob ?? {};
+      this.isLoading = config.isLoading ?? true;
+      this.isFailure = config.isFailure ?? false;
+      this.isTimeout = config.isTimeout ?? false;
+      this.consume = vi.fn(() => config.docs ?? []);
       mocks.jobs.push(this);
-    }
-
-    consume() {
-      const docs = this.docs;
-      this.docs = [];
-      return docs;
+      mocks.nextJob = undefined;
     }
   },
 }));
 
 import { ResolverQueue } from "./ResolverQueue.mts";
 
+const createQueue = () => new ResolverQueue(document.createElement("div"));
+
+const createJob = (queue: ResolverQueue, config: any = {}) => {
+  mocks.nextJob = config;
+  queue.push();
+  return mocks.jobs[mocks.jobs.length - 1];
+};
+
+beforeEach(() => {
+  mocks.multiplex = undefined;
+  mocks.jobs.length = 0;
+  mocks.urls.length = 0;
+  mocks.nextJob = undefined;
+
+  mocks.markStateDirty.mockClear();
+  mocks.attribute.mockReset();
+  mocks.attribute.mockImplementation((_el, name) =>
+    name === "multiplex" && mocks.multiplex !== undefined ?
+      { value: mocks.multiplex }
+    : undefined,
+  );
+  mocks.pushRenderPayload.mockClear();
+});
+
 describe("ResolverQueue", () => {
-  const createQueue = () => {
-    const el = document.createElement("div");
-    el.setAttribute("action", "/endpoint");
-    return new ResolverQueue(el);
-  };
+  describe("multiplex", () => {
+    it("returns the multiplex attribute value", () => {
+      const queue = createQueue();
+      mocks.multiplex = "queue";
 
-  beforeEach(() => {
-    mocks.jobs.length = 0;
-    mocks.pushRenderPayload.mockClear();
-    mocks.markStateDirty.mockClear();
-  });
-
-  it("initializes with no jobs or active states", () => {
-    const queue = createQueue();
-
-    expect(queue.jobs).toEqual([]);
-    expect(queue.size).toBe(0);
-    expect(queue.isLoading).toBe(false);
-    expect(queue.isFailure).toBe(false);
-    expect(queue.isTimeout).toBe(false);
-  });
-
-  it("reads the multiplex attribute", () => {
-    const queue = createQueue();
-
-    expect(queue.multiplex).toBeUndefined();
-
-    queue.el.setAttribute("multiplex", "queue");
-
-    expect(queue.multiplex).toBe("queue");
-  });
-
-  it("adds and starts a job", () => {
-    const queue = createQueue();
-
-    queue.push();
-
-    expect(queue.size).toBe(1);
-    expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
-    expect(mocks.jobs[0].url.el).toBe(queue.el);
-  });
-
-  it("allows parallel jobs by default", () => {
-    const queue = createQueue();
-
-    queue.push();
-    queue.push();
-
-    expect(queue.size).toBe(2);
-  });
-
-  it("ignores new jobs when multiplex is ignore and a job exists", () => {
-    const queue = createQueue();
-    queue.push();
-
-    queue.el.setAttribute("multiplex", "ignore");
-    queue.push();
-
-    expect(queue.size).toBe(1);
-  });
-
-  it("allows a job when multiplex is ignore and the queue is empty", () => {
-    const queue = createQueue();
-    queue.el.setAttribute("multiplex", "ignore");
-
-    queue.push();
-
-    expect(queue.size).toBe(1);
-    expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
-  });
-
-  it("aborts existing jobs when multiplex is replace", () => {
-    const queue = createQueue();
-    queue.push();
-
-    const previous = mocks.jobs[0];
-
-    queue.el.setAttribute("multiplex", "replace");
-    queue.push();
-
-    expect(previous.abort).toHaveBeenCalledOnce();
-    expect(queue.size).toBe(1);
-    expect(queue.jobs[0]).not.toBe(previous);
-  });
-
-  it("aborts all jobs and clears the queue", () => {
-    const queue = createQueue();
-    queue.push();
-    queue.push();
-
-    const jobs = [...mocks.jobs];
-
-    queue.abort();
-
-    expect(jobs[0].abort).toHaveBeenCalledOnce();
-    expect(jobs[1].abort).toHaveBeenCalledOnce();
-    expect(queue.jobs).toEqual([]);
-    expect(queue.size).toBe(0);
-  });
-
-  it("removes a job at the specified index", () => {
-    const queue = createQueue();
-    queue.push();
-    queue.push();
-
-    const second = queue.jobs[1];
-
-    queue.remove(0);
-
-    expect(queue.size).toBe(1);
-    expect(queue.jobs[0]).toBe(second);
-  });
-
-  it("updates loading state when any job is loading", () => {
-    const queue = createQueue();
-    queue.push();
-    queue.push();
-
-    mocks.jobs[1].isLoading = true;
-
-    queue.onJobUpdate();
-
-    expect(queue.isLoading).toBe(true);
-    expect(queue.isFailure).toBe(false);
-    expect(queue.isTimeout).toBe(false);
-  });
-
-  it("takes failure and timeout state from the last job", () => {
-    const queue = createQueue();
-    queue.push();
-    queue.push();
-
-    mocks.jobs[0].isLoading = true;
-    mocks.jobs[1].isLoading = true;
-
-    mocks.jobs[0].isFailure = true;
-    mocks.jobs[0].isTimeout = true;
-
-    queue.onJobUpdate();
-
-    expect(queue.isFailure).toBe(false);
-    expect(queue.isTimeout).toBe(false);
-
-    mocks.jobs[1].isFailure = true;
-    mocks.jobs[1].isTimeout = true;
-
-    queue.onJobUpdate();
-
-    expect(queue.isFailure).toBe(true);
-    expect(queue.isTimeout).toBe(true);
-  });
-
-  it("pushes render payloads when a job has documents", () => {
-    const queue = createQueue();
-    queue.push();
-
-    const job = mocks.jobs[0];
-    const doc = document.implementation.createHTMLDocument("result");
-
-    job.isLoading = true;
-    job.docs.push(doc);
-
-    queue.onJobUpdate();
-
-    expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
-      el: queue.el,
-      isFailure: false,
-      isTimeout: false,
-      docs: [doc],
+      expect(queue.multiplex).toBe("queue");
+      expect(mocks.attribute).toHaveBeenCalledWith(queue.el, "multiplex");
     });
-    expect(job.docs).toEqual([]);
-    expect(queue.size).toBe(1);
-  });
 
-  it("pushes an empty render payload when a job finishes without documents", () => {
-    const queue = createQueue();
-    queue.push();
-
-    queue.onJobUpdate();
-
-    expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
-      el: queue.el,
-      isFailure: false,
-      isTimeout: false,
-      docs: [],
+    it("returns undefined when the attribute is absent", () => {
+      expect(createQueue().multiplex).toBeUndefined();
     });
-    expect(queue.size).toBe(0);
   });
 
-  it("does not push an empty payload while a job is loading", () => {
-    const queue = createQueue();
-    queue.push();
+  describe("size", () => {
+    it("returns the number of held jobs", () => {
+      const queue = createQueue();
 
-    mocks.jobs[0].isLoading = true;
+      createJob(queue);
+      createJob(queue);
 
-    queue.onJobUpdate();
-
-    expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
-    expect(queue.size).toBe(1);
+      expect(queue.size).toBe(2);
+    });
   });
 
-  it("removes all finished jobs while iterating", () => {
-    const queue = createQueue();
-    queue.push();
-    queue.push();
+  describe("abort", () => {
+    it("aborts every job and clears the queue", () => {
+      const queue = createQueue();
+      const first = createJob(queue);
+      const second = createJob(queue);
 
-    queue.onJobUpdate();
+      queue.abort();
 
-    expect(queue.size).toBe(0);
-    expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(2);
+      expect(first.abort).toHaveBeenCalledOnce();
+      expect(second.abort).toHaveBeenCalledOnce();
+      expect(queue.jobs).toEqual([]);
+      expect(queue.size).toBe(0);
+    });
+
+    it("does nothing when the queue is empty", () => {
+      const queue = createQueue();
+
+      queue.abort();
+
+      expect(queue.jobs).toEqual([]);
+    });
   });
 
-  it("processes only the first active job in queue mode", () => {
-    const queue = createQueue();
-    queue.el.setAttribute("multiplex", "queue");
-    queue.push();
-    queue.push();
+  describe("push", () => {
+    it("starts a job in parallel mode", () => {
+      const queue = createQueue();
+      mocks.multiplex = "parallel";
 
-    mocks.jobs[0].isLoading = true;
-    mocks.jobs[1].docs.push(
-      document.implementation.createHTMLDocument("second"),
-    );
+      queue.push();
 
-    queue.onJobUpdate();
+      expect(mocks.urls).toHaveLength(1);
+      expect(mocks.urls[0].el).toBe(queue.el);
+      expect(mocks.jobs).toHaveLength(1);
+      expect(mocks.jobs[0].url).toBe(mocks.urls[0]);
+      expect(mocks.jobs[0].onUpdate).toBe(queue.onJobUpdate);
+      expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
+      expect(queue.size).toBe(1);
+    });
 
-    expect(mocks.jobs[0].docs).toEqual([]);
-    expect(mocks.jobs[1].docs).toHaveLength(1);
-    expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
-    expect(queue.size).toBe(2);
+    it("starts a job when multiplex is absent", () => {
+      const queue = createQueue();
+
+      queue.push();
+
+      expect(mocks.jobs).toHaveLength(1);
+      expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
+    });
+
+    it("starts a job for an unrecognized multiplex value", () => {
+      const queue = createQueue();
+      mocks.multiplex = "unknown";
+
+      queue.push();
+
+      expect(mocks.jobs).toHaveLength(1);
+      expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
+    });
+
+    it("aborts existing jobs before starting a replacement", () => {
+      const queue = createQueue();
+      mocks.multiplex = "replace";
+      const previous = createJob(queue);
+
+      queue.push();
+
+      expect(previous.abort).toHaveBeenCalledOnce();
+      expect(queue.jobs).toHaveLength(1);
+      expect(mocks.jobs[1].start).toHaveBeenCalledOnce();
+      expect(queue.jobs[0]).toBe(mocks.jobs[1]);
+    });
+
+    it("starts a job in queue mode without aborting existing jobs", () => {
+      const queue = createQueue();
+      mocks.multiplex = "queue";
+      const previous = createJob(queue);
+
+      queue.push();
+
+      expect(previous.abort).not.toHaveBeenCalled();
+      expect(queue.jobs).toHaveLength(2);
+      expect(mocks.jobs[1].start).toHaveBeenCalledOnce();
+    });
+
+    it("ignores a new request while a job is active in ignore mode", () => {
+      const queue = createQueue();
+      mocks.multiplex = "ignore";
+      createJob(queue);
+
+      queue.push();
+
+      expect(mocks.urls).toHaveLength(1);
+      expect(mocks.jobs).toHaveLength(1);
+      expect(queue.size).toBe(1);
+    });
+
+    it("starts a job in ignore mode when the queue is empty", () => {
+      const queue = createQueue();
+      mocks.multiplex = "ignore";
+
+      queue.push();
+
+      expect(mocks.jobs).toHaveLength(1);
+      expect(mocks.jobs[0].start).toHaveBeenCalledOnce();
+    });
   });
 
-  it("marks state dirty after a job update", () => {
-    const queue = createQueue();
+  describe("remove", () => {
+    it("removes the job at the specified index without aborting it", () => {
+      const queue = createQueue();
+      const first = createJob(queue);
+      const second = createJob(queue);
 
-    queue.onJobUpdate();
+      queue.remove(0);
 
-    expect(mocks.markStateDirty).toHaveBeenCalledOnce();
+      expect(queue.jobs).toEqual([second]);
+      expect(first.abort).not.toHaveBeenCalled();
+      expect(queue.size).toBe(1);
+    });
+  });
+
+  describe("onJobUpdate", () => {
+    it("resets aggregate state and derives loading state from active jobs", () => {
+      const queue = createQueue();
+      const first = createJob(queue, { isLoading: false });
+      const second = createJob(queue, { isLoading: true });
+
+      queue.isLoading = queue.isFailure = queue.isTimeout = true;
+      queue.onJobUpdate();
+
+      expect(queue.isLoading).toBe(true);
+      expect(first.consume).toHaveBeenCalledOnce();
+      expect(second.consume).toHaveBeenCalledOnce();
+      expect(mocks.markStateDirty).toHaveBeenCalledOnce();
+    });
+
+    it("uses the most recently added job for failure and timeout state", () => {
+      const queue = createQueue();
+      createJob(queue, { isFailure: true, isTimeout: true });
+      createJob(queue, { isFailure: false, isTimeout: false });
+
+      queue.onJobUpdate();
+
+      expect(queue.isFailure).toBe(false);
+      expect(queue.isTimeout).toBe(false);
+    });
+
+    it("renders documents consumed from a loading job", () => {
+      const queue = createQueue();
+      const docs = [document.createElement("p")];
+      const job = createJob(queue, { docs, isLoading: true });
+
+      queue.onJobUpdate();
+
+      expect(job.consume).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el: queue.el,
+        isFailure: false,
+        isTimeout: false,
+        docs,
+      });
+      expect(queue.jobs).toContain(job);
+    });
+
+    it("renders an empty payload when a job has finished", () => {
+      const queue = createQueue();
+      const job = createJob(queue, { isLoading: false });
+
+      queue.onJobUpdate();
+
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el: queue.el,
+        isFailure: false,
+        isTimeout: false,
+        docs: [],
+      });
+      expect(queue.jobs).not.toContain(job);
+    });
+
+    it("does not render an empty payload while a job is loading", () => {
+      const queue = createQueue();
+      createJob(queue, { isLoading: true, docs: [] });
+
+      queue.onJobUpdate();
+
+      expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
+    });
+
+    it("renders failure and timeout state from a completed job", () => {
+      const queue = createQueue();
+      createJob(queue, { isLoading: false, isFailure: true, isTimeout: true });
+
+      queue.onJobUpdate();
+
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el: queue.el,
+        isFailure: true,
+        isTimeout: true,
+        docs: [],
+      });
+      expect(queue.isFailure).toBe(true);
+      expect(queue.isTimeout).toBe(true);
+    });
+
+    it("removes multiple completed jobs without skipping entries", () => {
+      const queue = createQueue();
+      const first = createJob(queue, { isLoading: false });
+      const second = createJob(queue, { isLoading: false });
+      const third = createJob(queue, { isLoading: false });
+
+      queue.onJobUpdate();
+
+      expect(queue.jobs).toEqual([]);
+      expect(first.consume).toHaveBeenCalledOnce();
+      expect(second.consume).toHaveBeenCalledOnce();
+      expect(third.consume).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(3);
+    });
+
+    it("processes only the first active job in queue mode", () => {
+      const queue = createQueue();
+      mocks.multiplex = "queue";
+      const first = createJob(queue, { isLoading: true });
+      const second = createJob(queue, { isLoading: true });
+
+      queue.onJobUpdate();
+
+      expect(first.consume).toHaveBeenCalledOnce();
+      expect(second.consume).not.toHaveBeenCalled();
+      expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
+      expect(queue.jobs).toEqual([first, second]);
+    });
+
+    it("continues processing after removing a completed job in queue mode", () => {
+      const queue = createQueue();
+      mocks.multiplex = "queue";
+      const first = createJob(queue, { isLoading: false });
+      const second = createJob(queue, { isLoading: true });
+
+      queue.onJobUpdate();
+
+      expect(first.consume).toHaveBeenCalledOnce();
+      expect(second.consume).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledOnce();
+      expect(queue.jobs).toEqual([second]);
+    });
+
+    it("marks state dirty even when there are no jobs", () => {
+      const queue = createQueue();
+
+      queue.onJobUpdate();
+
+      expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
+      expect(mocks.markStateDirty).toHaveBeenCalledOnce();
+    });
   });
 });

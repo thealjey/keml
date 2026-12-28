@@ -7,6 +7,7 @@ export const enum MutationType {
   REMOVED_NODE = 32,
   CHANGED = 64,
   SERIALIZE = 128,
+  FORM_TRANSFER_ITEMS = 256,
 }
 
 export const abortElements = new Set<Element>();
@@ -31,6 +32,7 @@ export const resultEvent = new Event("result");
 export const revealEvent = new Event("reveal");
 export const successEvent = new Event("success");
 export const timeoutEvent = new Event("timeout");
+export const dropCompleteEvent = new Event("dropcomplete");
 
 export const attrEventQueue: [Element, string][] = [];
 export const discoverQueue: Element[] = [];
@@ -44,6 +46,8 @@ let focusEl: Element | undefined;
 let needsSse = false;
 let transitioning = false;
 let onEvt: EventListener;
+let onDrgStart: (event: DragEvent) => void;
+let onDrgEnter: (event: DragEvent) => void;
 
 /** Marks the state as dirty. */
 export const markStateDirty = () => (stateDirty = true);
@@ -98,6 +102,20 @@ export const setOnEvent = (onEvent: EventListener) => (onEvt = onEvent);
 
 /** Returns the current event listener. */
 export const getOnEvent = () => onEvt;
+
+/** Sets the listener used to handle dragstart events. */
+export const setOnDragStart = (onDragStart: (event: DragEvent) => void) =>
+  (onDrgStart = onDragStart);
+
+/** Returns the current dragstart listener. */
+export const getOnDragStart = () => onDrgStart;
+
+/** Sets the listener used to handle dragenter events. */
+export const setOnDragEnter = (onDragEnter: (event: DragEvent) => void) =>
+  (onDrgEnter = onDragEnter);
+
+/** Returns the current dragenter listener. */
+export const getOnDragEnter = () => onDrgEnter;
 
 /** Queues an attribute event for the given element. */
 export const pushAttrEvent = (el: Element, name: string) =>

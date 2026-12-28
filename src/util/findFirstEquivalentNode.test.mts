@@ -1,56 +1,71 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ attribute: vi.fn() }));
+
+vi.mock("./attribute.mts", () => ({ attribute: mocks.attribute }));
+
 import { findFirstEquivalentNode } from "./findFirstEquivalentNode.mts";
 
 describe("findFirstEquivalentNode", () => {
-  it("finds the first node with the same node name and key", () => {
-    const nodes = document.createElement("div");
-    nodes.innerHTML = '<span key="a"></span><span key="b"></span>';
-    const node = document.createElement("span");
-    node.setAttribute("key", "b");
-
-    expect(findFirstEquivalentNode(nodes.childNodes, node)).toEqual([
-      nodes.childNodes[1],
-      1,
-    ]);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.attribute.mockImplementation((el: Element) =>
+      el.getAttributeNode("key"),
+    );
   });
 
-  it("matches nodes without keys", () => {
-    const nodes = document.createElement("div");
-    nodes.innerHTML = "<span></span>";
-    const node = document.createElement("span");
+  it("finds the first node with the same node name and key", () => {
+    const first = document.createElement("div");
+    first.setAttribute("key", "item");
+    const second = document.createElement("span");
+    second.setAttribute("key", "item");
+    const target = document.createElement("div");
+    target.setAttribute("key", "item");
 
-    expect(findFirstEquivalentNode(nodes.childNodes, node)).toEqual([
-      nodes.firstChild,
+    expect(findFirstEquivalentNode([first, second], target)).toEqual([
+      first,
       0,
     ]);
   });
 
-  it("doesn't match nodes with different node names or keys", () => {
-    const nodes = document.createElement("div");
-    nodes.innerHTML = '<div key="a"></div><span key="b"></span>';
-    const node = document.createElement("span");
-    node.setAttribute("key", "a");
+  it("matches nodes without key attributes", () => {
+    const first = document.createElement("div");
+    const target = document.createElement("div");
 
-    expect(findFirstEquivalentNode(nodes.childNodes, node)).toBeUndefined();
+    expect(findFirstEquivalentNode([first], target)).toEqual([first, 0]);
   });
 
-  it("starts searching at the given index", () => {
-    const nodes = document.createElement("div");
-    nodes.innerHTML = '<span key="a"></span><span key="a"></span>';
-    const node = document.createElement("span");
-    node.setAttribute("key", "a");
+  it("does not match nodes with different node names", () => {
+    const candidate = document.createElement("span");
+    const target = document.createElement("div");
 
-    expect(findFirstEquivalentNode(nodes.childNodes, node, 1)).toEqual([
-      nodes.childNodes[1],
+    expect(findFirstEquivalentNode([candidate], target)).toBeUndefined();
+  });
+
+  it("does not match nodes with different keys", () => {
+    const candidate = document.createElement("div");
+    candidate.setAttribute("key", "first");
+    const target = document.createElement("div");
+    target.setAttribute("key", "second");
+
+    expect(findFirstEquivalentNode([candidate], target)).toBeUndefined();
+  });
+
+  it("starts searching at the supplied index", () => {
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    const target = document.createElement("div");
+
+    expect(findFirstEquivalentNode([first, second], target, 1)).toEqual([
+      second,
       1,
     ]);
   });
 
-  it("returns undefined when the start index is beyond the nodes", () => {
-    const nodes = document.createElement("div");
-    nodes.innerHTML = "<span></span>";
-    const node = document.createElement("span");
+  it("returns undefined when no nodes remain from the starting index", () => {
+    const candidate = document.createElement("div");
+    const target = document.createElement("div");
 
-    expect(findFirstEquivalentNode(nodes.childNodes, node, 1)).toBeUndefined();
+    expect(findFirstEquivalentNode([candidate], target, 1)).toBeUndefined();
   });
 });

@@ -3,6 +3,8 @@ import {
   cancelElements,
   discoverQueue,
   fetchElements,
+  getOnDragEnter,
+  getOnDragStart,
   getOnEvent,
   ifColonElements,
   ifElements,
@@ -21,14 +23,18 @@ import {
   sseElements,
 } from "../data.mts";
 import { intersectionObserver } from "../event/intersectionObserver.mts";
+import { onDragEnd } from "../event/onDragEnd.mts";
+import { onDragLeave } from "../event/onDragLeave.mts";
+import { onDragOver } from "../event/onDragOver.mts";
+import { onDrop } from "../event/onDrop.mts";
 import { resizeObserver } from "../event/resizeObserver.mts";
 import { methodAttrs } from "../network/K_URL.mts";
 import { attribute } from "../util/attribute.mts";
 import { add, del, observe, push, unobserve } from "../util/bind.mts";
+import { delegateEvent } from "../util/delegateEvent.mts";
 import { presentAttrGate } from "../util/presentAttrGate.mts";
 import { unary } from "../util/unary.mts";
 
-const events = new Set<string>();
 const formField = ["INPUT", "SELECT", "TEXTAREA"];
 
 /**
@@ -66,6 +72,27 @@ export const attrRules: AttrRule[] = [
 
       el.isIntersecting =
         bottom > 0 && right > 0 && left < innerWidth && top < innerHeight;
+    },
+  },
+  {
+    match: "accept",
+    collectFormTransferItems: (el, _name, context) =>
+      context?.formTransferItems?.push(el),
+  },
+  {
+    gate: el => (el as HTMLElement).draggable,
+    added() {
+      delegateEvent("dragstart", getOnDragStart());
+      delegateEvent("dragend", onDragEnd);
+    },
+  },
+  {
+    match: ["dropzone", "if:dropping"],
+    added() {
+      delegateEvent("dragenter", getOnDragEnter());
+      delegateEvent("dragleave", onDragLeave);
+      delegateEvent("dragover", onDragOver);
+      delegateEvent("drop", onDrop);
     },
   },
   { match: "abort", added: add(abortElements), removed: del(abortElements) },
@@ -111,11 +138,7 @@ export const attrRules: AttrRule[] = [
   },
   {
     match: /^on:/,
-    gate: (_el, name) => !events.has(name),
-    added(_el, name) {
-      events.add(name);
-      document.addEventListener(name.slice(3), getOnEvent(), true);
-    },
+    added: (_el, name) => delegateEvent(name.slice(3), getOnEvent()),
   },
   {
     gate: (el, name) => attribute(el, `on:attr:${name}`),
@@ -163,10 +186,10 @@ export const attrRules: AttrRule[] = [
   {
     match: "value",
     gate: el => !formField.includes(el.tagName) && attribute(el, "name"),
-    serialize: (el, _name, context) =>
+    serialize: (el, name, context) =>
       context?.formData?.append(
         attribute(el, "name")!.value,
-        attribute(el, "value")!.value,
+        attribute(el, name)!.value,
       ),
   },
 ];

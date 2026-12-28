@@ -1,22 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { call } from "./call.mts";
 
 describe("call", () => {
-  it("calls the named method with the captured arguments and returns its result", () => {
-    const method = vi.fn(() => "result");
+  it("invokes the named method with the bound arguments and returns its result", () => {
+    const result = {};
+    const method = vi.fn(() => result);
+    const object = { method };
 
-    expect(call("run")(1, 2)({ run: method })).toBe("result");
-    expect(method).toHaveBeenCalledExactlyOnceWith(1, 2);
+    const invoke = call("method")("first", 42);
+
+    expect(invoke(object)).toBe(result);
+    expect(method).toHaveBeenCalledOnce();
+    expect(method).toHaveBeenCalledWith("first", 42);
   });
 
-  it("preserves the object's this context", () => {
-    const object = {
-      value: 42,
-      run() {
-        return this.value;
-      },
-    };
+  it("passes the supplied arguments on each invocation", () => {
+    const method = vi.fn(
+      (prefix: string, value: number) => `${prefix}${value}`,
+    );
+    const invoke = call("method")("item", 1);
+    const object = { method };
 
-    expect(call("run")()(object)).toBe(42);
+    expect(invoke(object)).toBe("item1");
+    expect(invoke(object)).toBe("item1");
+    expect(method).toHaveBeenCalledTimes(2);
   });
 });

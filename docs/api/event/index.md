@@ -44,6 +44,7 @@ All event types are supported, regardless of their origin:
 
 1. `reveal` - element enters the viewport
 1. `conceal` - element leaves the viewport
+1. `dropcomplete` - finished dropping a draggable into a compatible dropzone
 1. `navigate` - History API transition
 1. `timeout` - equest times out
 1. `failure` - unsuccessful server result or time out

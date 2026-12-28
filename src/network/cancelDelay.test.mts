@@ -7,22 +7,27 @@ describe("cancelDelay", () => {
     vi.useRealTimers();
   });
 
-  it("clears the timeout and resets timeoutId", () => {
+  it("clears the element's scheduled timeout and resets timeoutId", () => {
     vi.useFakeTimers();
 
-    const el = { timeoutId: setTimeout(() => {}, 1000) } as unknown as Element;
+    const callback = vi.fn();
+    const timeoutId = setTimeout(callback, 1000);
+    const el = { timeoutId } as unknown as Element;
 
     cancelDelay(el);
 
-    expect(vi.getTimerCount()).toBe(0);
     expect(el.timeoutId).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(1000);
+
+    expect(callback).not.toHaveBeenCalled();
   });
 
-  it("resets timeoutId when no timeout exists", () => {
+  it("resets timeoutId when no timeout is scheduled", () => {
     const el = { timeoutId: undefined } as unknown as Element;
 
-    cancelDelay(el);
-
+    expect(() => cancelDelay(el)).not.toThrow();
     expect(el.timeoutId).toBeUndefined();
   });
 });

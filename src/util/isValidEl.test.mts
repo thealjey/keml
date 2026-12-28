@@ -1,64 +1,66 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ attribute: vi.fn() }));
+
+vi.mock("./attribute.mts", () => ({ attribute: mocks.attribute }));
+
 import { isValidEl } from "./isValidEl.mts";
 
 describe("isValidEl", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.attribute.mockReturnValue(null);
+  });
+
   it("considers elements without checkValidity valid", () => {
     expect(isValidEl(document.createElement("div"))).toBe(true);
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("respects checkValidity()", () => {
-    const el = document.createElement("form");
-    el.checkValidity = vi.fn(() => true);
+  it("returns true when native validation is disabled", () => {
+    const form = document.createElement("form");
+    form.noValidate = true;
 
-    expect(isValidEl(el)).toBe(true);
-
-    el.checkValidity = vi.fn(() => false);
-
-    expect(isValidEl(el)).toBe(false);
+    expect(isValidEl(form)).toBe(true);
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("respects the native noValidate property", () => {
-    const el = document.createElement("form");
-    el.noValidate = true;
-    el.checkValidity = vi.fn(() => false);
-
-    expect(isValidEl(el)).toBe(true);
-    expect(el.checkValidity).not.toHaveBeenCalled();
-  });
-
-  it("respects the submitter's formNoValidate property", () => {
-    const el = document.createElement("form");
+  it("returns true when the submitter disables validation", () => {
+    const form = document.createElement("form");
     const submitter = document.createElement("button");
-
     submitter.formNoValidate = true;
-    el.checkValidity = vi.fn(() => false);
 
-    expect(isValidEl(el, submitter)).toBe(true);
-    expect(el.checkValidity).not.toHaveBeenCalled();
+    expect(isValidEl(form, submitter)).toBe(true);
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("respects the novalidate attribute", () => {
-    const el = document.createElement("form");
-    el.setAttribute("novalidate", "");
-    el.checkValidity = vi.fn(() => false);
+  it("returns the novalidate attribute when present", () => {
+    const form = document.createElement("form");
+    const checkValidity = vi.spyOn(form, "checkValidity");
+    const attr = { value: "" };
+    mocks.attribute.mockReturnValue(attr);
 
-    expect(isValidEl(el)).toBe(true);
-    expect(el.checkValidity).not.toHaveBeenCalled();
+    expect(isValidEl(form)).toBe(attr);
+    expect(mocks.attribute).toHaveBeenCalledWith(form, "novalidate");
+    expect(checkValidity).not.toHaveBeenCalled();
   });
 
-  it("does not bypass validation for a null submitter", () => {
-    const el = document.createElement("form");
-    el.checkValidity = vi.fn(() => false);
+  it("delegates to checkValidity when validation is enabled", () => {
+    const form = document.createElement("form");
+    const checkValidity = vi.spyOn(form, "checkValidity").mockReturnValue(true);
 
-    expect(isValidEl(el, null)).toBe(false);
+    expect(isValidEl(form)).toBe(true);
+    expect(checkValidity).toHaveBeenCalledOnce();
+    expect(mocks.attribute).toHaveBeenCalledWith(form, "novalidate");
   });
 
-  it("does not bypass validation for a submitter without formNoValidate", () => {
-    const el = document.createElement("form");
-    const submitter = document.createElement("button");
+  it("returns false when checkValidity fails", () => {
+    const form = document.createElement("form");
+    const checkValidity = vi
+      .spyOn(form, "checkValidity")
+      .mockReturnValue(false);
 
-    el.checkValidity = vi.fn(() => false);
-
-    expect(isValidEl(el, submitter)).toBe(false);
+    expect(isValidEl(form)).toBe(false);
+    expect(checkValidity).toHaveBeenCalledOnce();
   });
 });

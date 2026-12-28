@@ -1,218 +1,300 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { K_URL } from "./K_URL.mts";
+const mocks = vi.hoisted(() => ({
+  log: vi.fn(),
+  readDelimited: vi.fn(),
+  splitMatch: vi.fn(),
+  requests: [] as any[],
+  requestAbort: vi.fn(),
+  resolver: vi.fn(),
+}));
+
+vi.mock("../util/log.mts", () => ({ log: mocks.log }));
+
+vi.mock("../util/readDelimited.mts", () => ({
+  readDelimited: mocks.readDelimited,
+}));
+
+vi.mock("../util/splitMatch.mts", () => ({ splitMatch: mocks.splitMatch }));
+
+vi.mock("./K_Request.mts", () => ({
+  K_Request: class {
+    abort = mocks.requestAbort;
+
+    constructor(public input: any) {
+      mocks.requests.push(this);
+    }
+  },
+}));
+
 import { ResolverSource } from "./ResolverSource.mts";
 
+const createInput = () => ({
+  el: document.createElement("div"),
+  resolver: mocks.resolver,
+});
+
+const createSource = () => {
+  const input = createInput();
+
+  // Suppress the constructor's automatic start so each test controls it.
+  const start = vi.spyOn(ResolverSource.prototype, "start").mockResolvedValue();
+
+  const source = new ResolverSource(input as any);
+  start.mockRestore();
+
+  return { input, source };
+};
+
+const stream = (...batches: string[][]) => {
+  mocks.readDelimited.mockImplementation(async function* () {
+    yield* batches;
+  });
+};
+
+beforeEach(() => {
+  mocks.log.mockReset();
+  mocks.readDelimited.mockReset();
+  mocks.splitMatch.mockReset();
+  mocks.requests.length = 0;
+  mocks.requestAbort.mockReset();
+  mocks.resolver.mockReset().mockResolvedValue(new Response());
+
+  mocks.splitMatch.mockImplementation(([separator], message: string) => [
+    message.slice(0, message.indexOf(separator)),
+    message.slice(message.indexOf(separator) + separator.length),
+  ]);
+
+  stream();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("ResolverSource", () => {
-  const createSource = () => {
-    const el = document.createElement("div");
-    el.setAttribute("action", "/events");
+  describe("constructor", () => {
+    it("starts the resolver request immediately", () => {
+      const input = createInput();
+      const start = vi
+        .spyOn(ResolverSource.prototype, "start")
+        .mockResolvedValue();
 
-    const url = new K_URL(el);
-    const resolver = vi.spyOn(url, "resolver");
+      const source = new ResolverSource(input as any);
 
-    // The constructor starts the first request automatically.
-    // Keep it pending so tests can explicitly await start().
-    resolver.mockImplementationOnce(() => new Promise(() => {}));
+      expect(start).toHaveBeenCalledOnce();
+      expect(start).toHaveBeenCalledWith();
+      expect(source.input).toBe(input);
 
-    return { url, resolver, source: new ResolverSource(url) };
-  };
+      start.mockRestore();
+    });
 
-  const response = (body: string, status = 200) =>
-    new Response(body, { status });
+    it("accepts an optional EventSourceInit without changing construction", () => {
+      const { input } = createSource();
+      const source = new ResolverSource(input as any, {
+        withCredentials: true,
+      });
 
-  const streamResponse = (chunks: string[]) => {
-    const encoder = new TextEncoder();
-
-    return new Response(
-      new ReadableStream({
-        start(controller) {
-          for (const chunk of chunks) {
-            controller.enqueue(encoder.encode(chunk));
-          }
-          controller.close();
-        },
-      }),
-    );
-  };
-
-  it("initializes its event state", () => {
-    const { source } = createSource();
-
-    expect(source.event).toBe("message");
-    expect(source.responseText).toBe("");
-    expect(source.req).toBeDefined();
+      expect(source.input).toBe(input);
+    });
   });
 
-  it("aborts the request when closed", () => {
-    const { source } = createSource();
-    const abort = vi.spyOn(source.req!, "abort");
+  describe("close", () => {
+    it("aborts the request when one exists", () => {
+      const { source } = createSource();
+      const abort = vi.fn();
+      source.req = { abort } as any;
 
-    source.close();
+      source.close();
 
-    expect(abort).toHaveBeenCalledOnce();
+      expect(abort).toHaveBeenCalledOnce();
+    });
+
+    it("does nothing when no request exists", () => {
+      const { source } = createSource();
+
+      expect(() => source.close()).not.toThrow();
+      expect(mocks.requestAbort).not.toHaveBeenCalled();
+    });
   });
 
-  it("does nothing when closed before a request exists", () => {
-    const { source } = createSource();
+  describe("flush", () => {
+    it("dispatches accumulated data using the current event name", () => {
+      const { source } = createSource();
+      const listener = vi.fn();
+      source.addEventListener("custom" as any, listener);
+      source.event = "custom";
+      source.responseText = "hello\nworld\n";
 
-    // @ts-ignore
-    source.req = undefined;
+      source.flush();
 
-    expect(() => source.close()).not.toThrow();
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0]![0]).toBeInstanceOf(MessageEvent);
+      expect(listener.mock.calls[0]![0].type).toBe("custom");
+      expect(listener.mock.calls[0]![0].data).toBe("hello\nworld\n");
+      expect(source.responseText).toBe("");
+    });
+
+    it("does not dispatch an event when the buffer is empty", () => {
+      const { source } = createSource();
+      const listener = vi.fn();
+      source.addEventListener("message", listener);
+
+      source.flush();
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(source.responseText).toBe("");
+    });
   });
 
-  it("dispatches accumulated data when flushed", () => {
-    const { source } = createSource();
-    const listener = vi.fn();
+  describe("processMessage", () => {
+    it("sets the event name from an event field", () => {
+      const { source } = createSource();
 
-    source.addEventListener("message", listener);
-    source.responseText = "hello\n";
+      source.processMessage("event: custom");
 
-    source.flush();
+      expect(mocks.splitMatch).toHaveBeenCalledOnce();
+      expect(Array.from(mocks.splitMatch.mock.calls[0]![0])).toEqual([": "]);
+      expect(mocks.splitMatch.mock.calls[0]![1]).toBe("event: custom");
+      expect(source.event).toBe("custom");
+    });
 
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-    expect(source.responseText).toBe("");
+    it("appends data fields with a trailing newline", () => {
+      const { source } = createSource();
+
+      source.processMessage("data: first");
+      source.processMessage("data: second");
+
+      expect(source.responseText).toBe("first\nsecond\n");
+    });
+
+    it("flushes accumulated data and resets the event name for a line without a separator", () => {
+      const { source } = createSource();
+      const listener = vi.fn();
+      source.addEventListener("custom" as any, listener);
+      source.event = "custom";
+      source.responseText = "payload\n";
+
+      source.processMessage("invalid line");
+
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0]![0].data).toBe("payload\n");
+      expect(source.responseText).toBe("");
+      expect(source.event).toBe("message");
+      expect(mocks.splitMatch).not.toHaveBeenCalled();
+    });
+
+    it("ignores fields other than event and data", () => {
+      const { source } = createSource();
+
+      source.processMessage("id: 123");
+
+      expect(source.event).toBe("message");
+      expect(source.responseText).toBe("");
+      expect(mocks.splitMatch).toHaveBeenCalledOnce();
+    });
+
+    it("preserves an empty event value", () => {
+      const { source } = createSource();
+
+      source.processMessage("event:");
+
+      expect(source.event).toBe("");
+    });
+
+    it("flushes and resets the event when the line has no colon", () => {
+      const { source } = createSource();
+      const listener = vi.fn();
+
+      source.event = "custom";
+      source.responseText = "payload\n";
+      source.addEventListener("custom" as any, listener);
+
+      source.processMessage("");
+
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0]![0].data).toBe("payload\n");
+      expect(source.event).toBe("message");
+      expect(source.responseText).toBe("");
+    });
   });
 
-  it("does not dispatch an empty message when flushed", () => {
-    const { source } = createSource();
-    const listener = vi.fn();
+  describe("start", () => {
+    it("creates a request and passes it to the resolver", async () => {
+      const response = new Response();
+      mocks.resolver.mockResolvedValue(response);
 
-    source.addEventListener("message", listener);
-    source.flush();
+      const { input, source } = createSource();
+      await source.start();
 
-    expect(listener).not.toHaveBeenCalled();
-  });
+      expect(mocks.requests).toHaveLength(1);
+      expect(mocks.requests[0].input).toBe(input);
+      expect(source.req).toBe(mocks.requests[0]);
+      expect(mocks.resolver).toHaveBeenCalledWith(mocks.requests[0]);
+    });
 
-  it("appends data fields with a newline", () => {
-    const { source } = createSource();
+    it("reads the response using the newline delimiter", async () => {
+      const response = new Response();
+      mocks.resolver.mockResolvedValue(response);
 
-    source.processMessage("data: hello");
+      const { source } = createSource();
+      await source.start();
 
-    expect(source.responseText).toBe("hello\n");
-  });
+      expect(mocks.readDelimited).toHaveBeenCalledWith(response, /\r\n|\r|\n/);
+    });
 
-  it("supports data fields without a space after the colon", () => {
-    const { source } = createSource();
+    it("processes each message in each batch", async () => {
+      stream(["event: update", "data: first"], ["data: second", ""]);
 
-    source.processMessage("data:hello");
+      const { source } = createSource();
+      const listener = vi.fn();
+      source.addEventListener("update" as any, listener);
 
-    expect(source.responseText).toBe("hello\n");
-  });
+      await source.start();
 
-  it("changes the event type", () => {
-    const { source } = createSource();
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0]![0].data).toBe("first\nsecond\n");
+      expect(source.responseText).toBe("");
+      expect(source.event).toBe("message");
+    });
 
-    source.processMessage("event: updates");
+    it("flushes remaining data when the stream ends", async () => {
+      stream(["data: final"]);
 
-    expect(source.event).toBe("updates");
-  });
+      const { source } = createSource();
+      const listener = vi.fn();
+      source.addEventListener("message", listener);
 
-  it("flushes and resets the event type on a message boundary", () => {
-    const { source } = createSource();
-    const listener = vi.fn();
+      await source.start();
 
-    source.addEventListener("custom" as any, listener);
-    source.responseText = "hello\n";
-    source.event = "custom";
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener.mock.calls[0]![0].data).toBe("final\n");
+      expect(source.responseText).toBe("");
+    });
 
-    source.processMessage("");
+    it("logs resolver errors", async () => {
+      const error = new Error("request failed");
+      mocks.resolver.mockRejectedValue(error);
 
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-    expect(source.responseText).toBe("");
-    expect(source.event).toBe("message");
-  });
+      const { input, source } = createSource();
+      await source.start();
 
-  it("ignores unsupported fields", () => {
-    const { source } = createSource();
+      expect(mocks.log).toHaveBeenCalledOnce();
+      expect(mocks.log).toHaveBeenCalledWith(input.el, "local SSE", error);
+      expect(mocks.readDelimited).not.toHaveBeenCalled();
+    });
 
-    source.processMessage("id: 123");
+    it("logs stream-reading errors", async () => {
+      const error = new Error("stream failed");
+      mocks.readDelimited.mockImplementation(async function* () {
+        throw error;
+      });
 
-    expect(source.responseText).toBe("");
-    expect(source.event).toBe("message");
-  });
+      const { input, source } = createSource();
+      await source.start();
 
-  it("processes messages from a successful response", async () => {
-    const { source, resolver } = createSource();
-    const listener = vi.fn();
-
-    source.addEventListener("message", listener);
-    resolver.mockResolvedValueOnce(response("data: hello\n\n"));
-
-    await source.start();
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-    expect(source.responseText).toBe("");
-  });
-
-  it("dispatches custom events from a response", async () => {
-    const { source, resolver } = createSource();
-    const listener = vi.fn();
-
-    source.addEventListener("updates" as any, listener);
-    resolver.mockResolvedValueOnce(response("event: updates\ndata: hello\n\n"));
-
-    await source.start();
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-  });
-
-  it("handles delimiters split across response chunks", async () => {
-    const { source, resolver } = createSource();
-    const listener = vi.fn();
-
-    source.addEventListener("message", listener);
-    resolver.mockResolvedValueOnce(
-      streamResponse(["data: hello\r", "\n\r", "\n"]),
-    );
-
-    await source.start();
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-  });
-
-  it("flushes remaining data at the end of the response", async () => {
-    const { source, resolver } = createSource();
-    const listener = vi.fn();
-
-    source.addEventListener("message", listener);
-    resolver.mockResolvedValueOnce(response("data: hello"));
-
-    await source.start();
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener.mock.calls[0]![0].data).toBe("hello\n");
-  });
-
-  it("silently handles resolver errors", async () => {
-    const { source, resolver } = createSource();
-    const error = new Error("connection failed");
-
-    resolver.mockRejectedValueOnce(error);
-
-    await expect(source.start()).resolves.toBeUndefined();
-    expect(source.responseText).toBe("");
-  });
-
-  it("silently handles response stream errors", async () => {
-    const { source, resolver } = createSource();
-
-    resolver.mockResolvedValueOnce(
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.error(new Error("stream failed"));
-          },
-        }),
-      ),
-    );
-
-    await expect(source.start()).resolves.toBeUndefined();
+      expect(mocks.log).toHaveBeenCalledOnce();
+      expect(mocks.log).toHaveBeenCalledWith(input.el, "local SSE", error);
+    });
   });
 });

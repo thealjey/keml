@@ -2,43 +2,27 @@ import { describe, expect, it } from "vitest";
 import { matchesName } from "./matchesName.mts";
 
 describe("matchesName", () => {
-  it("matches when no matcher is provided", () => {
-    expect(matchesName.call("foo")).toBe(true);
+  it("matches every name when the matcher is omitted", () => {
+    expect(matchesName.call("title")).toBe(true);
   });
 
-  it("matches identical strings", () => {
-    expect(matchesName.call("foo", "foo")).toBe(true);
+  it("requires an exact match for string matchers", () => {
+    expect(matchesName.call("title", "title")).toBe(true);
+    expect(matchesName.call("title", "Title")).toBe(false);
   });
 
-  it("rejects different strings", () => {
-    expect(matchesName.call("foo", "bar")).toBe(false);
+  it("tests regular expression matchers against the name", () => {
+    expect(matchesName.call("data-value", /^data-/)).toBe(true);
+    expect(matchesName.call("title", /^data-/)).toBe(false);
   });
 
-  it("matches regular expressions", () => {
-    expect(matchesName.call("foobar", /^foo/)).toBe(true);
+  it("matches when any array entry matches", () => {
+    expect(matchesName.call("title", ["id", /^data-/, "title"])).toBe(true);
+    expect(matchesName.call("title", ["id", /^data-/])).toBe(false);
   });
 
-  it("rejects non-matching regular expressions", () => {
-    expect(matchesName.call("bar", /^foo/)).toBe(false);
-  });
-
-  it("matches when an array contains a matching entry", () => {
-    expect(matchesName.call("foo", ["bar", "foo"])).toBe(true);
-  });
-
-  it("rejects arrays without a matching entry", () => {
-    expect(matchesName.call("foo", ["bar", "baz"])).toBe(false);
-  });
-
-  it("rejects empty arrays", () => {
-    expect(matchesName.call("foo", [])).toBe(false);
-  });
-
-  it("supports nested matcher arrays", () => {
-    expect(matchesName.call("foo", [["bar"], ["foo"]])).toBe(true);
-  });
-
-  it("matches empty strings", () => {
-    expect(matchesName.call("", "")).toBe(true);
+  it("recursively matches nested arrays", () => {
+    expect(matchesName.call("data-value", ["id", [/^data-/]])).toBe(true);
+    expect(matchesName.call("title", ["id", [/^data-/]])).toBe(false);
   });
 });

@@ -8,7 +8,7 @@
   },
   "description": "HATEOAS as it always should've been.",
   "devDependencies": {
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "@red-asuka/vitepress-plugin-tabs": "^0.0.4",
     "@types/ejs": "^3.1.5",
     "@types/node": "^26.6.12",
@@ -19,7 +19,7 @@
     "esbuild-wasm": "^0.28.2",
     "gh-pages": "^6.3.0",
     "happy-dom": "^21.0.4",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "monaco-editor": "^0.56.0",
     "monaco-editor-vue": "^2.0.0",
     "prettier-plugin-ejs": "^1.0.4",
@@ -66,5 +66,5 @@
     "test": "NODE_ENV=test vitest run -c bin/test.mts",
     "typecheck": "tsc"
   },
-  "version": "4.0.3"
+  "version": "4.1.0"
 }

@@ -1,35 +1,39 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  applyFormData: vi.fn(),
   fireNavigate: vi.fn(),
-  formDataInstances: [] as any[],
-  urlInstances: [] as any[],
+  attribute: vi.fn(),
+  K_FormData: vi.fn(),
+  K_URL: vi.fn(),
+  applyFormData: vi.fn(),
+  url: { applyFormData: vi.fn() },
+  body: {},
+  pushState: vi.fn(),
+  replaceState: vi.fn(),
+  assign: vi.fn(),
+  replace: vi.fn(),
 }));
 
 vi.mock("../event/fireNavigate.mts", () => ({
   fireNavigate: mocks.fireNavigate,
 }));
 
+vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
+
 vi.mock("./K_FormData.mts", () => ({
   K_FormData: class {
-    constructor(public el: Element) {
-      mocks.formDataInstances.push(this);
+    constructor(...args: unknown[]) {
+      mocks.K_FormData(...args);
+      return mocks.body;
     }
   },
 }));
 
 vi.mock("./K_URL.mts", () => ({
   K_URL: class {
-    href: string;
-
-    constructor(public el: Element) {
-      this.href = "https://example.com/result";
-      mocks.urlInstances.push(this);
-    }
-
-    applyFormData(body: unknown) {
-      mocks.applyFormData(this, body);
+    constructor(...args: unknown[]) {
+      mocks.K_URL(...args);
+      return mocks.url;
     }
   },
 }));
@@ -38,108 +42,130 @@ import { executeNavigate } from "./executeNavigate.mts";
 
 describe("executeNavigate", () => {
   beforeEach(() => {
-    mocks.applyFormData.mockClear();
-    mocks.fireNavigate.mockClear();
-    mocks.formDataInstances.length = 0;
-    mocks.urlInstances.length = 0;
+    vi.clearAllMocks();
+    mocks.attribute.mockReturnValue(undefined);
+    mocks.url.applyFormData = mocks.applyFormData;
+
+    vi.stubGlobal("history", {
+      pushState: mocks.pushState,
+      replaceState: mocks.replaceState,
+    });
+
+    vi.stubGlobal("location", { assign: mocks.assign, replace: mocks.replace });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("uses pushState and fires navigation", () => {
-    const pushState = vi
-      .spyOn(history, "pushState")
-      .mockImplementation(() => {});
-    const el = document.createElement("a");
-    el.setAttribute("navigate-method", "pushState");
-
-    executeNavigate(el);
-
-    expect(pushState).toHaveBeenCalledWith(
-      {},
-      "",
-      expect.objectContaining({ href: "https://example.com/result" }),
-    );
-    expect(mocks.fireNavigate).toHaveBeenCalledOnce();
-  });
-
-  it("uses replaceState and fires navigation", () => {
-    const replaceState = vi
-      .spyOn(history, "replaceState")
-      .mockImplementation(() => {});
-    const el = document.createElement("a");
-    el.setAttribute("navigate-method", "replaceState");
-
-    executeNavigate(el);
-
-    expect(replaceState).toHaveBeenCalledWith(
-      {},
-      "",
-      expect.objectContaining({ href: "https://example.com/result" }),
-    );
-    expect(mocks.fireNavigate).toHaveBeenCalledOnce();
-  });
-
-  it("uses location.assign for the assign method", () => {
-    const assign = vi.fn();
-    vi.stubGlobal("location", { assign, replace: vi.fn() });
-
-    const el = document.createElement("a");
-    el.setAttribute("navigate-method", "assign");
-
-    executeNavigate(el);
-
-    expect(assign).toHaveBeenCalledWith(
-      expect.objectContaining({ href: "https://example.com/result" }),
-    );
-    expect(mocks.fireNavigate).not.toHaveBeenCalled();
-  });
-
-  it("uses location.replace for the replace method", () => {
-    const replace = vi.fn();
-    vi.stubGlobal("location", { assign: vi.fn(), replace });
-
-    const el = document.createElement("a");
-    el.setAttribute("navigate-method", "replace");
-
-    executeNavigate(el);
-
-    expect(replace).toHaveBeenCalledWith(
-      expect.objectContaining({ href: "https://example.com/result" }),
-    );
-  });
-
-  it("defaults to location.assign for an absent method", () => {
-    const assign = vi.fn();
-    vi.stubGlobal("location", { assign, replace: vi.fn() });
-
-    executeNavigate(document.createElement("a"));
-
-    expect(assign).toHaveBeenCalledOnce();
-  });
-
-  it("defaults to location.assign for an unknown method", () => {
-    const assign = vi.fn();
-    vi.stubGlobal("location", { assign, replace: vi.fn() });
-
-    const el = document.createElement("a");
-    el.setAttribute("navigate-method", "unknown");
-
-    executeNavigate(el);
-
-    expect(assign).toHaveBeenCalledOnce();
-  });
-
-  it("applies form data to the URL before dispatching navigation", () => {
+  it("constructs the URL and form data from the element", () => {
     const el = document.createElement("form");
 
     executeNavigate(el);
 
-    expect(mocks.applyFormData).toHaveBeenCalledWith(
-      mocks.urlInstances[0],
-      mocks.formDataInstances[0],
+    expect(mocks.K_URL).toHaveBeenCalledOnce();
+    expect(mocks.K_URL).toHaveBeenCalledWith(el);
+    expect(mocks.K_FormData).toHaveBeenCalledOnce();
+    expect(mocks.K_FormData).toHaveBeenCalledWith(el);
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "navigate-method");
+    expect(mocks.applyFormData).toHaveBeenCalledOnce();
+    expect(mocks.applyFormData).toHaveBeenCalledWith(mocks.body);
+  });
+
+  it("uses pushState and fires navigate", () => {
+    mocks.attribute.mockReturnValue({ value: "pushState" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.pushState).toHaveBeenCalledOnce();
+    expect(mocks.pushState).toHaveBeenCalledWith(
+      expect.any(Object),
+      "",
+      mocks.url,
+    );
+    expect(mocks.replaceState).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).toHaveBeenCalledOnce();
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("uses replaceState and fires navigate", () => {
+    mocks.attribute.mockReturnValue({ value: "replaceState" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.replaceState).toHaveBeenCalledOnce();
+    expect(mocks.replaceState).toHaveBeenCalledWith(
+      expect.any(Object),
+      "",
+      mocks.url,
+    );
+    expect(mocks.pushState).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).toHaveBeenCalledOnce();
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("uses location.assign for the assign method", () => {
+    mocks.attribute.mockReturnValue({ value: "assign" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.assign).toHaveBeenCalledOnce();
+    expect(mocks.assign).toHaveBeenCalledWith(mocks.url);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).not.toHaveBeenCalled();
+  });
+
+  it("uses location.replace for the replace method", () => {
+    mocks.attribute.mockReturnValue({ value: "replace" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.replace).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith(mocks.url);
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).not.toHaveBeenCalled();
+  });
+
+  it("defaults to location.assign when the attribute is absent", () => {
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.assign).toHaveBeenCalledOnce();
+    expect(mocks.assign).toHaveBeenCalledWith(mocks.url);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).not.toHaveBeenCalled();
+  });
+
+  it("defaults to location.assign for an unrecognized method", () => {
+    mocks.attribute.mockReturnValue({ value: "unknown" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.assign).toHaveBeenCalledOnce();
+    expect(mocks.assign).toHaveBeenCalledWith(mocks.url);
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.fireNavigate).not.toHaveBeenCalled();
+  });
+
+  it("applies form data before performing navigation", () => {
+    mocks.attribute.mockReturnValue({ value: "pushState" });
+    const el = document.createElement("form");
+
+    executeNavigate(el);
+
+    expect(mocks.applyFormData.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.pushState.mock.invocationCallOrder[0]!,
+    );
+    expect(mocks.pushState.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.fireNavigate.mock.invocationCallOrder[0]!,
     );
   });
 });

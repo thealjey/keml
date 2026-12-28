@@ -1,5 +1,11 @@
 # News
 
+## v4.1
+
+Added:
+
+- [Drag and Drop](./api/dnd/)
+
 ## v4
 
 Read the [migration guide](./api/migrate-v4.md) for the details.

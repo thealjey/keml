@@ -1,22 +1,42 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ attribute: vi.fn() }));
+
+vi.mock("./attribute.mts", () => ({ attribute: mocks.attribute }));
+
 import { log } from "./log.mts";
 
 describe("log", () => {
-  it("logs the element and data when the log attribute exists", () => {
-    const el = document.createElement("div");
-    el.setAttribute("log", "");
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    log(el, "hello", 42);
-
-    expect(spy).toHaveBeenCalledExactlyOnceWith(el, "hello", 42);
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("doesn't log when the log attribute is missing", () => {
+  it("logs the element and supplied data when the log attribute exists", () => {
     const el = document.createElement("div");
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    const data = ["message", { value: 42 }];
 
-    expect(log(el, "hello")).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
+    mocks.attribute.mockReturnValue({ value: "" });
+
+    log(el, ...data);
+
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "log");
+    expect(consoleLog).toHaveBeenCalledWith(el, ...data);
+
+    consoleLog.mockRestore();
+  });
+
+  it("does nothing when the log attribute is absent", () => {
+    const el = document.createElement("div");
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    mocks.attribute.mockReturnValue(null);
+
+    log(el, "message");
+
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "log");
+    expect(consoleLog).not.toHaveBeenCalled();
+
+    consoleLog.mockRestore();
   });
 });

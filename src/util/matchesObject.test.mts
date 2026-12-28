@@ -1,33 +1,49 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { matchesObject } from "./matchesObject.mts";
 
 describe("matchesObject", () => {
-  it("evaluates expressions", () => {
-    expect(matchesObject("a + b", { a: 1, b: 2 })).toBe(3);
+  it("evaluates an expression against the supplied scope", () => {
+    expect(matchesObject("value === 42", { value: 42 })).toBe(true);
+    expect(matchesObject("value === 42", { value: 10 })).toBe(false);
   });
 
-  it("accesses properties through scope", () => {
-    expect(matchesObject("user.name", { user: { name: "John" } })).toBe("John");
-  });
-
-  it("reuses compiled matchers", () => {
-    expect(matchesObject("a + 1", { a: 1 })).toBe(2);
-    expect(matchesObject("a + 1", { a: 2 })).toBe(3);
+  it("supports accessing nested scope properties", () => {
+    expect(
+      matchesObject("user.name === 'Ada'", { user: { name: "Ada" } }),
+    ).toBe(true);
   });
 
   it("rejects function calls", () => {
-    expect(matchesObject("fn()", { fn: () => true })).toBeUndefined();
+    expect(matchesObject("value.toString()", { value: 42 })).toBeUndefined();
   });
 
   it("rejects assignments", () => {
-    expect(matchesObject("a = 1", { a: 0 })).toBeUndefined();
+    const scope = { value: 1 };
+
+    expect(matchesObject("value = 2", scope)).toBeUndefined();
+    expect(scope.value).toBe(1);
   });
 
-  it("handles invalid expressions", () => {
-    expect(matchesObject("a +", { a: 1 })).toBeUndefined();
+  it("allows equality and comparison operators", () => {
+    expect(matchesObject("value == 42", { value: 42 })).toBe(true);
+    expect(matchesObject("value === 42", { value: 42 })).toBe(true);
+    expect(matchesObject("value >= 40", { value: 42 })).toBe(true);
+    expect(matchesObject("value !== 10", { value: 42 })).toBe(true);
   });
 
-  it("handles runtime exceptions", () => {
-    expect(matchesObject("a.b", { a: null })).toBeUndefined();
+  it("returns undefined when the expression cannot be evaluated", () => {
+    expect(matchesObject("missing.value", {})).toBeUndefined();
+    expect(matchesObject("(", {})).toBeUndefined();
+  });
+
+  it("caches compiled matchers by expression", () => {
+    const construct = vi.spyOn(globalThis, "Function");
+    const pattern = `value === ${Math.random()}`;
+
+    matchesObject(pattern, { value: 1 });
+    matchesObject(pattern, { value: 2 });
+
+    expect(construct).toHaveBeenCalledTimes(1);
+    construct.mockRestore();
   });
 });

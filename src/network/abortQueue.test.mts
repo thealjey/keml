@@ -10,10 +10,17 @@ describe("abortQueue", () => {
     abortQueue(el);
 
     expect(abort).toHaveBeenCalledOnce();
+    expect(abort).toHaveBeenCalledWith();
   });
 
   it("does nothing when the element has no resolver queue", () => {
     const el = {} as Element;
+
+    expect(() => abortQueue(el)).not.toThrow();
+  });
+
+  it("does nothing when the resolver queue is undefined", () => {
+    const el = { resolverQueue: undefined } as unknown as Element;
 
     expect(() => abortQueue(el)).not.toThrow();
   });

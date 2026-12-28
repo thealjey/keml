@@ -1,33 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  onEvent: vi.fn(),
+  markStateRefDirty: vi.fn(),
+  setOnDragEnter: vi.fn(),
+  setOnDragStart: vi.fn(),
+  setOnEvent: vi.fn(),
   fireNavigate: vi.fn(),
-  render: vi.fn(),
-  traverseAttributes: vi.fn(),
+  onDragEnter: vi.fn(),
+  onDragStart: vi.fn(),
+  onEvent: vi.fn(),
   stop: vi.fn(),
+  render: vi.fn(),
+  observe: vi.fn(() => vi.fn()),
   noop: vi.fn(),
-  mutationObserver: { observe: vi.fn() },
+  mutationObserver: {},
+  traverseAttributes: vi.fn(),
 }));
 
-vi.mock("../event/onEvent.mts", () => ({ onEvent: mocks.onEvent }));
+vi.mock("../data.mts", () => ({
+  MutationType: { ADDED: 1, ADDED_NODE: 2 },
+  markStateRefDirty: mocks.markStateRefDirty,
+  setOnDragEnter: mocks.setOnDragEnter,
+  setOnDragStart: mocks.setOnDragStart,
+  setOnEvent: mocks.setOnEvent,
+}));
 
 vi.mock("../event/fireNavigate.mts", () => ({
   fireNavigate: mocks.fireNavigate,
 }));
-
-vi.mock("../render/render.mts", () => ({ render: mocks.render }));
-
-vi.mock("../util/noop.mts", () => ({ noop: mocks.noop }));
-
-vi.mock("./traverseAttributes.mts", () => ({
-  traverseAttributes: mocks.traverseAttributes,
-}));
-
-vi.mock("./mutationObserver.mts", () => ({
-  mutationObserver: mocks.mutationObserver,
-}));
-
+vi.mock("../event/onDragEnter.mts", () => ({ onDragEnter: mocks.onDragEnter }));
+vi.mock("../event/onDragStart.mts", () => ({ onDragStart: mocks.onDragStart }));
+vi.mock("../event/onEvent.mts", () => ({ onEvent: mocks.onEvent }));
 vi.mock("../network/SseManager.mts", () => ({
   SseManager: {
     get instance() {
@@ -35,79 +38,86 @@ vi.mock("../network/SseManager.mts", () => ({
     },
   },
 }));
+vi.mock("../render/render.mts", () => ({ render: mocks.render }));
+vi.mock("../util/bind.mts", () => ({ observe: mocks.observe }));
+vi.mock("../util/noop.mts", () => ({ noop: mocks.noop }));
+vi.mock("./mutationObserver.mts", () => ({
+  mutationObserver: mocks.mutationObserver,
+}));
+vi.mock("./traverseAttributes.mts", () => ({
+  traverseAttributes: mocks.traverseAttributes,
+}));
 
-import { MutationType, getOnEvent, setOnEvent } from "../data.mts";
 import { bootstrap } from "./bootstrap.mts";
 
 describe("bootstrap", () => {
   let cookieSet: ReturnType<typeof vi.fn>;
-  let documentAdd: ReturnType<typeof vi.spyOn>;
-  let windowAdd: ReturnType<typeof vi.spyOn>;
+  let originalCookieStore: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    vi.clearAllMocks();
+
     cookieSet = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("cookieStore", { set: cookieSet });
+    originalCookieStore = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "cookieStore",
+    );
 
-    documentAdd = vi.spyOn(document, "addEventListener");
-    windowAdd = vi.spyOn(window, "addEventListener");
-
-    for (const mock of Object.values(mocks)) {
-      if (typeof mock === "function" && "mockClear" in mock) {
-        mock.mockClear();
-      }
-    }
-
-    mocks.mutationObserver.observe.mockClear();
-    setOnEvent(vi.fn());
-  });
-
-  afterEach(() => {
-    documentAdd.mockRestore();
-    windowAdd.mockRestore();
-    vi.unstubAllGlobals();
-  });
-
-  it("sets the timezone cookie", () => {
-    bootstrap();
-
-    expect(cookieSet).toHaveBeenCalledWith({
-      name: "tzo",
-      value: String(new Date().getTimezoneOffset()),
-      expires: Number.MAX_SAFE_INTEGER,
-      sameSite: "lax",
+    Object.defineProperty(globalThis, "cookieStore", {
+      configurable: true,
+      value: { set: cookieSet },
     });
   });
 
-  it("handles a rejected cookie write", async () => {
-    const error = new Error("cookie write failed");
+  afterEach(() => {
+    if (originalCookieStore) {
+      Object.defineProperty(globalThis, "cookieStore", originalCookieStore);
+    } else {
+      Reflect.deleteProperty(globalThis, "cookieStore");
+    }
+  });
+
+  it("sets the timezone cookie and handles rejection", async () => {
+    const error = new Error("cookie failure");
     cookieSet.mockRejectedValue(error);
 
     bootstrap();
-
     await Promise.resolve();
 
+    expect(cookieSet).toHaveBeenCalledWith({
+      name: "tzo",
+      value: new Date().getTimezoneOffset() + "",
+      expires: Number.MAX_SAFE_INTEGER,
+      sameSite: "lax",
+    });
     expect(mocks.noop).toHaveBeenCalledWith(error);
   });
 
-  it("registers the event handler", () => {
+  it("registers delegated event handlers", () => {
     bootstrap();
 
-    expect(getOnEvent()).toBe(mocks.onEvent);
+    expect(mocks.setOnEvent).toHaveBeenCalledWith(mocks.onEvent);
+    expect(mocks.setOnDragStart).toHaveBeenCalledWith(mocks.onDragStart);
+    expect(mocks.setOnDragEnter).toHaveBeenCalledWith(mocks.onDragEnter);
   });
 
-  it("traverses the initial document", () => {
+  it("traverses the existing document", () => {
     bootstrap();
 
     expect(mocks.traverseAttributes).toHaveBeenCalledWith(
-      MutationType.ADDED | MutationType.ADDED_NODE,
+      1 | 2,
       document.childNodes,
     );
   });
 
   it("starts observing document mutations", () => {
+    const observe = vi.fn();
+    mocks.observe.mockReturnValue(observe);
+
     bootstrap();
 
-    expect(mocks.mutationObserver.observe).toHaveBeenCalledWith(document, {
+    expect(mocks.observe).toHaveBeenCalledWith(mocks.mutationObserver);
+    expect(observe).toHaveBeenCalledWith(document, {
       attributeOldValue: true,
       attributes: true,
       childList: true,
@@ -116,35 +126,42 @@ describe("bootstrap", () => {
   });
 
   it.each(["change", "input", "reset"])(
-    "registers the %s listener in capture phase",
+    "registers a capturing %s listener",
     type => {
+      const addEventListener = vi.spyOn(document, "addEventListener");
+
       bootstrap();
 
-      expect(documentAdd).toHaveBeenCalledWith(
+      expect(addEventListener).toHaveBeenCalledWith(
         type,
-        expect.any(Function),
+        mocks.markStateRefDirty,
         true,
       );
+
+      addEventListener.mockRestore();
     },
   );
 
-  it("registers the popstate listener in capture phase", () => {
+  it("registers navigation and unload listeners", () => {
+    const addEventListener = vi.spyOn(globalThis, "addEventListener");
+
     bootstrap();
 
-    expect(windowAdd).toHaveBeenCalledWith(
+    expect(addEventListener).toHaveBeenCalledWith(
       "popstate",
       mocks.fireNavigate,
       true,
     );
+    expect(addEventListener).toHaveBeenCalledWith(
+      "beforeunload",
+      mocks.stop,
+      true,
+    );
+
+    addEventListener.mockRestore();
   });
 
-  it("registers the SSE stop listener before unload", () => {
-    bootstrap();
-
-    expect(windowAdd).toHaveBeenCalledWith("beforeunload", mocks.stop, true);
-  });
-
-  it("schedules rendering", () => {
+  it("schedules the initial render", () => {
     bootstrap();
 
     expect(mocks.render).toHaveBeenCalledOnce();
