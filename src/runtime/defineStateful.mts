@@ -21,7 +21,7 @@ export const defineStatefulItem =
 
     return Object.defineProperty(Cls.prototype, name, {
       get() {
-        return !!this[key];
+        return this[key];
       },
       set(value: boolean) {
         if (!value !== !this[key]) {

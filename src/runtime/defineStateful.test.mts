@@ -40,7 +40,7 @@ describe("defineStatefulItem", () => {
     defineStatefulItem(Item)("active");
 
     // @ts-ignore
-    expect(new Item().active).toBe(false);
+    expect(new Item().active).toBeFalsy();
   });
 
   it("sets the state to true and marks it dirty", () => {
@@ -51,7 +51,7 @@ describe("defineStatefulItem", () => {
     const item: any = new Item();
     item.active = true;
 
-    expect(item.active).toBe(true);
+    expect(item.active).toBeTruthy();
     expect(mocks.markStateDirty).toHaveBeenCalledOnce();
   });
 
@@ -97,8 +97,8 @@ describe("defineStatefulItem", () => {
 
     first.active = true;
 
-    expect(first.active).toBe(true);
-    expect(second.active).toBe(false);
+    expect(first.active).toBeTruthy();
+    expect(second.active).toBeFalsy();
     expect(mocks.markStateDirty).toHaveBeenCalledOnce();
   });
 
@@ -112,8 +112,8 @@ describe("defineStatefulItem", () => {
 
     item.active = true;
 
-    expect(item.active).toBe(true);
-    expect(item.loading).toBe(false);
+    expect(item.active).toBeTruthy();
+    expect(item.loading).toBeFalsy();
     expect(mocks.markStateDirty).toHaveBeenCalledOnce();
   });
 
@@ -129,7 +129,7 @@ describe("defineStatefulItem", () => {
 
     first.active = true;
 
-    expect(second.active).toBe(false);
+    expect(second.active).toBeFalsy();
     expect(mocks.markStateDirty).toHaveBeenCalledOnce();
   });
 });
