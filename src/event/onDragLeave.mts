@@ -22,7 +22,7 @@ export const onDragLeave = ({
       el.isDragOver &&
       !(relatedTarget && el.contains(relatedTarget as Node))
     ) {
-      el.isDragOver = el.isDropping = el.allowedDrop = false;
+      el.isDragOver = el.isDropping = false;
       el.dropEffect = undefined;
     }
   }

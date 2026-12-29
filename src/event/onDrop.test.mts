@@ -18,7 +18,6 @@ interface FormTransferItems {
 }
 
 type DropZone = HTMLElement & {
-  allowedDrop: boolean;
   isDragOver: boolean;
   isDropping: boolean;
   dropEffect: DataTransfer["dropEffect"] | undefined;
@@ -50,7 +49,6 @@ describe("onDrop", () => {
     target = document.createElement("div");
 
     el = document.createElement("div") as any as DropZone;
-    el.allowedDrop = true;
     el.isDragOver = true;
     el.isDropping = true;
     el.dropEffect = "move";
@@ -78,7 +76,6 @@ describe("onDrop", () => {
 
     expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
     expect(el.dropEffect).toBeUndefined();
   });
 
@@ -121,7 +118,6 @@ describe("onDrop", () => {
     expect(el.dispatchEvent).not.toHaveBeenCalled();
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("move");
   });
 
@@ -136,12 +132,11 @@ describe("onDrop", () => {
     expect(el.dispatchEvent).not.toHaveBeenCalled();
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("move");
   });
 
   it("does nothing when the dropzone does not accept the drop", async () => {
-    el.allowedDrop = false;
+    el.isDropping = false;
 
     await onDrop(createEvent());
 
@@ -150,8 +145,7 @@ describe("onDrop", () => {
     expect(el.formTransferItems.setData).not.toHaveBeenCalled();
     expect(el.dispatchEvent).not.toHaveBeenCalled();
     expect(el.isDragOver).toBe(true);
-    expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(false);
+    expect(el.isDropping).toBe(false);
     expect(el.dropEffect).toBe("move");
   });
 
@@ -163,7 +157,6 @@ describe("onDrop", () => {
 
     expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
     expect(el.dropEffect).toBeUndefined();
     expect(el.dispatchEvent).not.toHaveBeenCalled();
   });

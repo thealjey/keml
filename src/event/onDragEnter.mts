@@ -33,18 +33,16 @@ export const onDragEnter = ({ target, dataTransfer }: DragEvent) => {
       });
 
       if (value === "none") {
-        el.allowedDrop = false;
+        el.isDropping = false;
       } else {
-        el.allowedDrop = formTransferItems.accept(dataTransfer.items);
-        el.allowedDrop || (el.dropEffect = "none");
+        el.isDropping = formTransferItems.accept(dataTransfer.items);
+        el.isDropping || (el.dropEffect = "none");
       }
-
-      el.allowedDrop && (el.isDropping = true);
 
       log(
         el,
         "allowed drop",
-        el.allowedDrop,
+        el.isDropping,
         dataTransfer.items,
         formTransferItems.items,
       );

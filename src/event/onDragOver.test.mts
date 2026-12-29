@@ -38,8 +38,8 @@ describe("onDragOver", () => {
     expect(preventDefault).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the dropzone does not allow dropping", () => {
-    mocks.findDropZone.mockReturnValue({ allowedDrop: false });
+  it("does not prevent the default behavior when the dropzone is not accepting the data", () => {
+    mocks.findDropZone.mockReturnValue({ isDropping: false });
 
     onDragOver(createEvent({} as DataTransfer));
 
@@ -47,8 +47,8 @@ describe("onDragOver", () => {
     expect(preventDefault).not.toHaveBeenCalled();
   });
 
-  it("prevents the default behavior when the dropzone allows dropping", () => {
-    mocks.findDropZone.mockReturnValue({ allowedDrop: true });
+  it("prevents the default behavior when the dropzone is accepting the data", () => {
+    mocks.findDropZone.mockReturnValue({ isDropping: true });
 
     onDragOver(createEvent({} as DataTransfer));
 
@@ -57,21 +57,32 @@ describe("onDragOver", () => {
   });
 
   it("sets dataTransfer.dropEffect from the dropzone", () => {
-    const el = { allowedDrop: true, dropEffect: "move" };
+    const el = { isDropping: true, dropEffect: "move" };
     const dataTransfer = { dropEffect: "copy" } as DataTransfer;
     mocks.findDropZone.mockReturnValue(el);
 
-    onDragOver({ ...createEvent(dataTransfer), dataTransfer });
+    onDragOver(createEvent(dataTransfer));
 
     expect(dataTransfer.dropEffect).toBe("move");
   });
 
-  it("preserves dataTransfer.dropEffect when the dropzone has no dropEffect", () => {
-    const el = { allowedDrop: true };
+  it("sets dataTransfer.dropEffect even when the dropzone is not accepting the data", () => {
+    const el = { isDropping: false, dropEffect: "link" };
     const dataTransfer = { dropEffect: "copy" } as DataTransfer;
     mocks.findDropZone.mockReturnValue(el);
 
-    onDragOver({ ...createEvent(dataTransfer), dataTransfer });
+    onDragOver(createEvent(dataTransfer));
+
+    expect(dataTransfer.dropEffect).toBe("link");
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("preserves dataTransfer.dropEffect when the dropzone has no dropEffect", () => {
+    const el = { isDropping: true };
+    const dataTransfer = { dropEffect: "copy" } as DataTransfer;
+    mocks.findDropZone.mockReturnValue(el);
+
+    onDragOver(createEvent(dataTransfer));
 
     expect(dataTransfer.dropEffect).toBe("copy");
   });

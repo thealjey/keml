@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type DropZone = HTMLElement & {
   isDragOver: boolean;
   isDropping: boolean;
-  allowedDrop: boolean;
   dropEffect: DataTransfer["dropEffect"];
   formTransferItems: { items: unknown[]; accept: ReturnType<typeof vi.fn> };
 };
@@ -15,7 +14,6 @@ const mocks = vi.hoisted(() => ({
   traverseAttributes: vi.fn(),
   attribute: vi.fn(),
   log: vi.fn(),
-  formTransferItems: undefined as unknown,
 }));
 
 vi.mock("../data.mts", () => ({ MutationType: mocks.MutationType }));
@@ -49,15 +47,13 @@ describe("onDragEnter", () => {
 
     formTransferItems = { items: [], accept: vi.fn().mockReturnValue(true) };
 
-    mocks.formTransferItems = formTransferItems;
-
     mocks.FormTransferItemList.mockImplementation(function () {
       return formTransferItems;
     });
+
     el = {
       isDragOver: false,
       isDropping: false,
-      allowedDrop: false,
       dropEffect: "move",
     } as DropZone;
 
@@ -104,7 +100,6 @@ describe("onDragEnter", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.formTransferItems).toBe(formTransferItems);
-    expect(el.allowedDrop).toBe(true);
     expect(el.isDropping).toBe(true);
     expect(el.dropEffect).toBe("move");
 
@@ -135,7 +130,6 @@ describe("onDragEnter", () => {
     onDragEnter({ target, dataTransfer } as DragEvent);
 
     expect(el.dropEffect).toBe("copy");
-    expect(el.allowedDrop).toBe(true);
     expect(el.isDropping).toBe(true);
   });
 
@@ -146,7 +140,6 @@ describe("onDragEnter", () => {
     onDragEnter({ target, dataTransfer } as DragEvent);
 
     expect(el.isDragOver).toBe(true);
-    expect(el.allowedDrop).toBe(false);
     expect(el.isDropping).toBe(false);
     expect(el.dropEffect).toBe("none");
 
@@ -160,7 +153,6 @@ describe("onDragEnter", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.dropEffect).toBe("none");
-    expect(el.allowedDrop).toBe(false);
     expect(el.isDropping).toBe(false);
 
     expect(formTransferItems.accept).not.toHaveBeenCalled();
@@ -174,7 +166,6 @@ describe("onDragEnter", () => {
     onDragEnter({ target, dataTransfer } as DragEvent);
 
     expect(el.dropEffect).toBe("link");
-    expect(el.allowedDrop).toBe(true);
     expect(el.isDropping).toBe(true);
   });
 
@@ -184,7 +175,6 @@ describe("onDragEnter", () => {
     onDragEnter({ target, dataTransfer } as DragEvent);
 
     expect(el.dropEffect).toBe("none");
-    expect(el.allowedDrop).toBe(false);
     expect(el.isDropping).toBe(false);
   });
 });

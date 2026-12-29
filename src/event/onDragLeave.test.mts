@@ -11,7 +11,6 @@ import { onDragLeave } from "./onDragLeave.mts";
 type DropZone = HTMLElement & {
   isDragOver: boolean;
   isDropping: boolean;
-  allowedDrop: boolean;
   dropEffect: DataTransfer["dropEffect"] | undefined;
 };
 
@@ -33,7 +32,6 @@ describe("onDragLeave", () => {
     el = document.createElement("div") as DropZone;
     el.isDragOver = true;
     el.isDropping = true;
-    el.allowedDrop = true;
     el.dropEffect = "copy";
 
     target = document.createElement("div");
@@ -48,7 +46,6 @@ describe("onDragLeave", () => {
     expect(mocks.findDropZone).toHaveBeenCalledWith(target);
     expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
     expect(el.dropEffect).toBeUndefined();
   });
 
@@ -59,7 +56,6 @@ describe("onDragLeave", () => {
 
     expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
     expect(el.dropEffect).toBeUndefined();
   });
 
@@ -71,7 +67,6 @@ describe("onDragLeave", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("copy");
   });
 
@@ -80,7 +75,6 @@ describe("onDragLeave", () => {
 
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("copy");
   });
 
@@ -90,7 +84,6 @@ describe("onDragLeave", () => {
     expect(mocks.findDropZone).not.toHaveBeenCalled();
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("copy");
   });
 
@@ -102,7 +95,6 @@ describe("onDragLeave", () => {
     expect(mocks.findDropZone).toHaveBeenCalledWith(target);
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("copy");
   });
 
@@ -114,7 +106,6 @@ describe("onDragLeave", () => {
     expect(mocks.findDropZone).toHaveBeenCalledWith(target);
     expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
     expect(el.dropEffect).toBe("copy");
   });
 });

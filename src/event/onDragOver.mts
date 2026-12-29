@@ -13,7 +13,7 @@ export const onDragOver = (e: DragEvent) => {
     const el = findDropZone(target);
 
     if (el) {
-      el.allowedDrop && e.preventDefault();
+      el.isDropping && e.preventDefault();
       el.dropEffect && (dataTransfer.dropEffect = el.dropEffect);
     }
   }
