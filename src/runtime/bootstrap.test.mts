@@ -11,8 +11,10 @@ const mocks = vi.hoisted(() => ({
   onEvent: vi.fn(),
   stop: vi.fn(),
   render: vi.fn(),
-  observe: vi.fn(() => vi.fn()),
+  observe: vi.fn(),
   noop: vi.fn(),
+  defineStatefulElement: vi.fn(),
+  defineStatefulQueue: vi.fn(),
   mutationObserver: {},
   traverseAttributes: vi.fn(),
 }));
@@ -28,9 +30,13 @@ vi.mock("../data.mts", () => ({
 vi.mock("../event/fireNavigate.mts", () => ({
   fireNavigate: mocks.fireNavigate,
 }));
+
 vi.mock("../event/onDragEnter.mts", () => ({ onDragEnter: mocks.onDragEnter }));
+
 vi.mock("../event/onDragStart.mts", () => ({ onDragStart: mocks.onDragStart }));
+
 vi.mock("../event/onEvent.mts", () => ({ onEvent: mocks.onEvent }));
+
 vi.mock("../network/SseManager.mts", () => ({
   SseManager: {
     get instance() {
@@ -38,12 +44,22 @@ vi.mock("../network/SseManager.mts", () => ({
     },
   },
 }));
+
 vi.mock("../render/render.mts", () => ({ render: mocks.render }));
+
 vi.mock("../util/bind.mts", () => ({ observe: mocks.observe }));
+
 vi.mock("../util/noop.mts", () => ({ noop: mocks.noop }));
+
+vi.mock("./defineStateful.mts", () => ({
+  defineStatefulElement: mocks.defineStatefulElement,
+  defineStatefulQueue: mocks.defineStatefulQueue,
+}));
+
 vi.mock("./mutationObserver.mts", () => ({
   mutationObserver: mocks.mutationObserver,
 }));
+
 vi.mock("./traverseAttributes.mts", () => ({
   traverseAttributes: mocks.traverseAttributes,
 }));
@@ -52,12 +68,17 @@ import { bootstrap } from "./bootstrap.mts";
 
 describe("bootstrap", () => {
   let cookieSet: ReturnType<typeof vi.fn>;
+  let observeDocument: ReturnType<typeof vi.fn>;
   let originalCookieStore: PropertyDescriptor | undefined;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
     cookieSet = vi.fn().mockResolvedValue(undefined);
+    observeDocument = vi.fn();
+
+    mocks.observe.mockReturnValue(observeDocument);
+
     originalCookieStore = Object.getOwnPropertyDescriptor(
       globalThis,
       "cookieStore",
@@ -90,6 +111,7 @@ describe("bootstrap", () => {
       expires: Number.MAX_SAFE_INTEGER,
       sameSite: "lax",
     });
+
     expect(mocks.noop).toHaveBeenCalledWith(error);
   });
 
@@ -111,13 +133,11 @@ describe("bootstrap", () => {
   });
 
   it("starts observing document mutations", () => {
-    const observe = vi.fn();
-    mocks.observe.mockReturnValue(observe);
-
     bootstrap();
 
     expect(mocks.observe).toHaveBeenCalledWith(mocks.mutationObserver);
-    expect(observe).toHaveBeenCalledWith(document, {
+
+    expect(observeDocument).toHaveBeenCalledWith(document, {
       attributeOldValue: true,
       attributes: true,
       childList: true,
@@ -125,40 +145,65 @@ describe("bootstrap", () => {
     });
   });
 
+  it("defines stateful element properties", () => {
+    bootstrap();
+
+    expect(mocks.defineStatefulElement).toHaveBeenCalledWith([
+      "isIntersecting",
+      "isDragging",
+      "isDropping",
+    ]);
+  });
+
+  it("defines stateful queue properties", () => {
+    bootstrap();
+
+    expect(mocks.defineStatefulQueue).toHaveBeenCalledWith([
+      "isLoading",
+      "isFailure",
+      "isTimeout",
+    ]);
+  });
+
   it.each(["change", "input", "reset"])(
     "registers a capturing %s listener",
     type => {
       const addEventListener = vi.spyOn(document, "addEventListener");
 
-      bootstrap();
+      try {
+        bootstrap();
 
-      expect(addEventListener).toHaveBeenCalledWith(
-        type,
-        mocks.markStateRefDirty,
-        true,
-      );
-
-      addEventListener.mockRestore();
+        expect(addEventListener).toHaveBeenCalledWith(
+          type,
+          mocks.markStateRefDirty,
+          true,
+        );
+      } finally {
+        addEventListener.mockRestore();
+      }
     },
   );
 
   it("registers navigation and unload listeners", () => {
     const addEventListener = vi.spyOn(globalThis, "addEventListener");
 
-    bootstrap();
+    try {
+      bootstrap();
 
-    expect(addEventListener).toHaveBeenCalledWith(
-      "popstate",
-      mocks.fireNavigate,
-      true,
-    );
-    expect(addEventListener).toHaveBeenCalledWith(
-      "beforeunload",
-      mocks.stop,
-      true,
-    );
+      expect(addEventListener).toHaveBeenCalledWith(
+        "popstate",
+        mocks.fireNavigate,
+        true,
+      );
 
-    addEventListener.mockRestore();
+      expect(addEventListener).toHaveBeenCalledWith(
+        "beforeunload",
+        mocks.stop,
+        true,
+      );
+    } finally {
+      addEventListener.mockRestore();
+    }
   });
 
   it("schedules the initial render", () => {

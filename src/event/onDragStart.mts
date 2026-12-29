@@ -1,4 +1,4 @@
-import { markStateDirty, MutationType } from "../data.mts";
+import { MutationType } from "../data.mts";
 import { FormTransferItemList } from "../runtime/FormTransferItemList.mts";
 import { traverseAttributes } from "../runtime/traverseAttributes.mts";
 import { attribute } from "../util/attribute.mts";
@@ -15,10 +15,7 @@ import { attribute } from "../util/attribute.mts";
  */
 export const onDragStart = ({ target, dataTransfer }: DragEvent) => {
   if (dataTransfer && target instanceof Element) {
-    if (attribute(target, "if:dragging")) {
-      target.isDragging = true;
-      markStateDirty();
-    }
+    target.isDragging = true;
 
     const formTransferItems = new FormTransferItemList();
     traverseAttributes(MutationType.FORM_TRANSFER_ITEMS, [target], {

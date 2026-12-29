@@ -1,4 +1,3 @@
-import { markStateDirty } from "../data.mts";
 import { attribute } from "../util/attribute.mts";
 import { pushRenderPayload } from "../util/bind.mts";
 import { K_URL } from "./K_URL.mts";
@@ -12,10 +11,10 @@ import { ResolverJob } from "./ResolverJob.mts";
  * along with the failure and timeout status of the most recently added job.
  */
 export class ResolverQueue {
+  declare isLoading: boolean;
+  declare isFailure: boolean;
+  declare isTimeout: boolean;
   jobs: ResolverJob[] = [];
-  isLoading = false;
-  isFailure = false;
-  isTimeout = false;
 
   constructor(public el: Element) {}
 
@@ -115,7 +114,5 @@ export class ResolverQueue {
         break;
       }
     }
-
-    markStateDirty();
   };
 }

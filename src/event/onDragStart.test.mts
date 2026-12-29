@@ -1,26 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  markStateDirty: vi.fn(),
-  MutationType: { FORM_TRANSFER_ITEMS: 1 },
+  mutationType: Symbol("FORM_TRANSFER_ITEMS"),
   FormTransferItemList: vi.fn(),
-  formTransferItems: { add: vi.fn() },
   traverseAttributes: vi.fn(),
   attribute: vi.fn(),
 }));
 
 vi.mock("../data.mts", () => ({
-  markStateDirty: mocks.markStateDirty,
-  MutationType: mocks.MutationType,
+  MutationType: { FORM_TRANSFER_ITEMS: mocks.mutationType },
 }));
 
 vi.mock("../runtime/FormTransferItemList.mts", () => ({
-  FormTransferItemList: class {
-    constructor() {
-      mocks.FormTransferItemList();
-      return mocks.formTransferItems;
-    }
-  },
+  FormTransferItemList: mocks.FormTransferItemList,
 }));
 
 vi.mock("../runtime/traverseAttributes.mts", () => ({
@@ -31,87 +23,86 @@ vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
 
 import { onDragStart } from "./onDragStart.mts";
 
+interface TransferItems {
+  add: ReturnType<typeof vi.fn>;
+}
+
+type DragSource = Element & { isDragging?: boolean };
+
 describe("onDragStart", () => {
-  let target: HTMLDivElement;
+  let target: DragSource;
+  let formTransferItems: TransferItems;
   let dataTransfer: DataTransfer;
-  let setDragImage: ReturnType<typeof vi.fn>;
+  let attributes: Map<string, { value: string }>;
+
+  const createEvent = ({
+    target: eventTarget = target,
+    dataTransfer: transfer = dataTransfer,
+  }: {
+    target?: EventTarget | null;
+    dataTransfer?: DataTransfer | null;
+  } = {}) => ({ target: eventTarget, dataTransfer: transfer }) as DragEvent;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    mocks.FormTransferItemList.mockReset();
+    mocks.traverseAttributes.mockReset();
+    mocks.attribute.mockReset();
 
     target = document.createElement("div");
-    setDragImage = vi.fn();
+
+    formTransferItems = { add: vi.fn() };
+
+    mocks.FormTransferItemList.mockImplementation(function () {
+      return formTransferItems;
+    });
+
+    attributes = new Map();
+
+    mocks.attribute.mockImplementation((_element: Element, name: string) =>
+      attributes.get(name),
+    );
 
     dataTransfer = {
       items: [] as unknown as DataTransferItemList,
       effectAllowed: "uninitialized",
-      setDragImage,
+      setDragImage: vi.fn(),
     } as unknown as DataTransfer;
-
-    mocks.attribute.mockReturnValue(null);
   });
-
-  const createEvent = (
-    eventTarget: EventTarget | null = target,
-    transfer: DataTransfer | null = dataTransfer,
-  ) => ({ target: eventTarget, dataTransfer: transfer }) as DragEvent;
 
   it("does nothing when dataTransfer is missing", () => {
-    onDragStart(createEvent(target, null));
+    onDragStart(createEvent({ dataTransfer: null }));
 
-    expect(mocks.attribute).not.toHaveBeenCalled();
+    expect(target.isDragging).toBeUndefined();
     expect(mocks.FormTransferItemList).not.toHaveBeenCalled();
     expect(mocks.traverseAttributes).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the event target is not an Element", () => {
-    onDragStart(createEvent(document.createTextNode("text")));
+  it("does nothing when the target is not an Element", () => {
+    const eventTarget = document.createTextNode("text");
 
-    expect(mocks.attribute).not.toHaveBeenCalled();
+    onDragStart(createEvent({ target: eventTarget }));
+
     expect(mocks.FormTransferItemList).not.toHaveBeenCalled();
     expect(mocks.traverseAttributes).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
   });
 
-  it("sets dragging state and marks state dirty when if:dragging exists", () => {
-    mocks.attribute.mockImplementation((_el, name) =>
-      name === "if:dragging" ? {} : null,
-    );
-
+  it("sets the dragging state and collects transferable items", () => {
     onDragStart(createEvent());
 
     expect(target.isDragging).toBe(true);
-    expect(mocks.attribute).toHaveBeenCalledWith(target, "if:dragging");
-    expect(mocks.markStateDirty).toHaveBeenCalledOnce();
-  });
-
-  it("does not mark state dirty when if:dragging is absent", () => {
-    onDragStart(createEvent());
-
-    expect(target.isDragging).toBeUndefined();
-    expect(mocks.attribute).toHaveBeenCalledWith(target, "if:dragging");
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
-  });
-
-  it("collects transferable items and adds them to dataTransfer", () => {
-    onDragStart(createEvent());
-
     expect(mocks.FormTransferItemList).toHaveBeenCalledOnce();
     expect(mocks.traverseAttributes).toHaveBeenCalledWith(
-      mocks.MutationType.FORM_TRANSFER_ITEMS,
+      mocks.mutationType,
       [target],
-      { formTransferItems: mocks.formTransferItems },
+      { formTransferItems },
     );
-    expect(mocks.formTransferItems.add).toHaveBeenCalledWith(
-      dataTransfer.items,
-    );
+    expect(formTransferItems.add).toHaveBeenCalledWith(dataTransfer.items);
   });
 
-  it("sets effectAllowed when the effect-allowed attribute exists", () => {
-    mocks.attribute.mockImplementation((_el, name) =>
-      name === "effect-allowed" ? { value: "copyMove" } : null,
-    );
+  it("sets the configured effectAllowed", () => {
+    attributes.set("effect-allowed", { value: "copyMove" });
 
     onDragStart(createEvent());
 
@@ -119,73 +110,60 @@ describe("onDragStart", () => {
     expect(mocks.attribute).toHaveBeenCalledWith(target, "effect-allowed");
   });
 
-  it("does not change effectAllowed when the effect-allowed attribute is absent", () => {
+  it("preserves effectAllowed when no value is configured", () => {
+    dataTransfer.effectAllowed = "copy";
+
     onDragStart(createEvent());
 
-    expect(dataTransfer.effectAllowed).toBe("uninitialized");
+    expect(dataTransfer.effectAllowed).toBe("copy");
   });
 
-  it("sets the custom drag image and its position when drag-image exists", () => {
+  it("sets a custom drag image with the configured position", () => {
     const image = document.createElement("img");
-    image.id = "preview";
+    image.id = "drag-preview";
     document.body.append(image);
 
-    mocks.attribute.mockImplementation((_el, name) => {
-      switch (name) {
-        case "drag-image":
-          return { value: "preview" };
-        case "drag-image-x":
-          return { value: "12" };
-        case "drag-image-y":
-          return { value: "34" };
-        default:
-          return null;
-      }
-    });
+    attributes.set("drag-image", { value: "drag-preview" });
+    attributes.set("drag-image-x", { value: "12" });
+    attributes.set("drag-image-y", { value: "24" });
 
-    onDragStart(createEvent());
+    try {
+      onDragStart(createEvent());
 
-    expect(setDragImage).toHaveBeenCalledOnce();
-    expect(setDragImage).toHaveBeenCalledWith(image, 12, 34);
-
-    image.remove();
+      expect(dataTransfer.setDragImage).toHaveBeenCalledWith(image, 12, 24);
+    } finally {
+      image.remove();
+    }
   });
 
-  it("uses zero offsets when drag-image position attributes are absent", () => {
+  it("uses zero offsets when drag image coordinates are missing", () => {
     const image = document.createElement("img");
-    image.id = "preview";
+    image.id = "drag-preview";
     document.body.append(image);
 
-    mocks.attribute.mockImplementation((_el, name) =>
-      name === "drag-image" ? { value: "preview" } : null,
-    );
+    attributes.set("drag-image", { value: "drag-preview" });
 
-    onDragStart(createEvent());
+    try {
+      onDragStart(createEvent());
 
-    expect(setDragImage).toHaveBeenCalledOnce();
-    expect(setDragImage).toHaveBeenCalledWith(image, 0, 0);
-
-    image.remove();
+      expect(dataTransfer.setDragImage).toHaveBeenCalledWith(image, 0, 0);
+    } finally {
+      image.remove();
+    }
   });
 
   it("does not set a drag image when the referenced element does not exist", () => {
-    mocks.attribute.mockImplementation((_el, name) =>
-      name === "drag-image" ? { value: "missing" } : null,
-    );
+    attributes.set("drag-image", { value: "missing-image" });
 
     onDragStart(createEvent());
 
-    expect(setDragImage).not.toHaveBeenCalled();
+    expect(dataTransfer.setDragImage).not.toHaveBeenCalled();
+    expect(mocks.attribute).toHaveBeenCalledWith(target, "drag-image");
   });
 
-  it("does not look up a drag image when drag-image is absent", () => {
-    const getElementById = vi.spyOn(document, "getElementById");
-
+  it("does not set a drag image when no drag-image value is configured", () => {
     onDragStart(createEvent());
 
-    expect(getElementById).not.toHaveBeenCalled();
-    expect(setDragImage).not.toHaveBeenCalled();
-
-    getElementById.mockRestore();
+    expect(dataTransfer.setDragImage).not.toHaveBeenCalled();
   });
 });

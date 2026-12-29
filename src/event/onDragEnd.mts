@@ -1,6 +1,3 @@
-import { markStateDirty } from "../data.mts";
-import { attribute } from "../util/attribute.mts";
-
 /**
  * Handles the end of a drag operation.
  *
@@ -8,12 +5,5 @@ import { attribute } from "../util/attribute.mts";
  * as dirty so dependent attributes can be re-evaluated.
  */
 export const onDragEnd = ({ target, dataTransfer }: DragEvent) => {
-  if (
-    dataTransfer &&
-    target instanceof Element &&
-    attribute(target, "if:dragging")
-  ) {
-    target.isDragging = false;
-    markStateDirty();
-  }
+  dataTransfer && target instanceof Element && (target.isDragging = false);
 };

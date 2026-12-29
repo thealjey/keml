@@ -1,5 +1,4 @@
-import { dropCompleteEvent, markStateDirty } from "../data.mts";
-import { attribute } from "../util/attribute.mts";
+import { dropCompleteEvent } from "../data.mts";
 import { findDropZone } from "../util/findDropZone.mts";
 
 /**
@@ -21,7 +20,6 @@ export const onDrop = async (e: DragEvent) => {
       e.preventDefault();
       el.isDragOver = el.isDropping = el.allowedDrop = false;
       el.dropEffect = undefined;
-      attribute(el, "if:dropping") && markStateDirty();
 
       await el.formTransferItems.setData(dataTransfer.items);
       el.dispatchEvent(dropCompleteEvent);

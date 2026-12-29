@@ -1,4 +1,4 @@
-import { concealEvent, markStateDirty, revealEvent } from "../data.mts";
+import { concealEvent, revealEvent } from "../data.mts";
 import { forEach } from "../util/call.mts";
 
 /**
@@ -22,7 +22,6 @@ export const onIntersection = ({
   } else if (target.observedIntersection) {
     target.dispatchEvent(concealEvent);
   }
-  markStateDirty();
 };
 
 export const intersectionObserver = new IntersectionObserver(

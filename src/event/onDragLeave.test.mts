@@ -1,14 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  markStateDirty: vi.fn(),
-  attribute: vi.fn(),
-  findDropZone: vi.fn(),
-}));
-
-vi.mock("../data.mts", () => ({ markStateDirty: mocks.markStateDirty }));
-
-vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
+const mocks = vi.hoisted(() => ({ findDropZone: vi.fn() }));
 
 vi.mock("../util/findDropZone.mts", () => ({
   findDropZone: mocks.findDropZone,
@@ -16,110 +8,113 @@ vi.mock("../util/findDropZone.mts", () => ({
 
 import { onDragLeave } from "./onDragLeave.mts";
 
+type DropZone = HTMLElement & {
+  isDragOver: boolean;
+  isDropping: boolean;
+  allowedDrop: boolean;
+  dropEffect: DataTransfer["dropEffect"] | undefined;
+};
+
 describe("onDragLeave", () => {
-  let el: HTMLDivElement;
-  let dataTransfer: DataTransfer;
+  let el: DropZone;
+  let target: HTMLElement;
+
+  const createEvent = ({
+    dataTransfer = {} as DataTransfer,
+    relatedTarget = null,
+  }: {
+    dataTransfer?: DataTransfer | null;
+    relatedTarget?: EventTarget | null;
+  } = {}) => ({ target, dataTransfer, relatedTarget }) as any as DragEvent;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    mocks.findDropZone.mockReset();
 
-    el = document.createElement("div");
+    el = document.createElement("div") as DropZone;
     el.isDragOver = true;
     el.isDropping = true;
     el.allowedDrop = true;
+    el.dropEffect = "copy";
 
-    dataTransfer = {} as DataTransfer;
+    target = document.createElement("div");
+    el.append(target);
+
     mocks.findDropZone.mockReturnValue(el);
-    mocks.attribute.mockReturnValue(null);
   });
 
-  it("does nothing when dataTransfer is missing", () => {
-    onDragLeave({ target: el, dataTransfer: null } as any);
+  it("resets the dropzone state when the pointer leaves", () => {
+    onDragLeave(createEvent());
 
-    expect(mocks.findDropZone).not.toHaveBeenCalled();
-    expect(mocks.attribute).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(mocks.findDropZone).toHaveBeenCalledWith(target);
+    expect(el.isDragOver).toBe(false);
+    expect(el.isDropping).toBe(false);
+    expect(el.allowedDrop).toBe(false);
+    expect(el.dropEffect).toBeUndefined();
+  });
+
+  it("resets the dropzone state when the pointer enters an unrelated element", () => {
+    const unrelated = document.createElement("div");
+
+    onDragLeave(createEvent({ relatedTarget: unrelated }));
+
+    expect(el.isDragOver).toBe(false);
+    expect(el.isDropping).toBe(false);
+    expect(el.allowedDrop).toBe(false);
+    expect(el.dropEffect).toBeUndefined();
+  });
+
+  it("does not reset the state when the pointer enters a descendant", () => {
+    const child = document.createElement("span");
+    el.append(child);
+
+    onDragLeave(createEvent({ relatedTarget: child }));
+
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
     expect(el.allowedDrop).toBe(true);
+    expect(el.dropEffect).toBe("copy");
+  });
+
+  it("does not reset the state when the related target is the dropzone itself", () => {
+    onDragLeave(createEvent({ relatedTarget: el }));
+
+    expect(el.isDragOver).toBe(true);
+    expect(el.isDropping).toBe(true);
+    expect(el.allowedDrop).toBe(true);
+    expect(el.dropEffect).toBe("copy");
+  });
+
+  it("does nothing when dataTransfer is missing", () => {
+    onDragLeave(createEvent({ dataTransfer: null }));
+
+    expect(mocks.findDropZone).not.toHaveBeenCalled();
+    expect(el.isDragOver).toBe(true);
+    expect(el.isDropping).toBe(true);
+    expect(el.allowedDrop).toBe(true);
+    expect(el.dropEffect).toBe("copy");
   });
 
   it("does nothing when no dropzone is found", () => {
     mocks.findDropZone.mockReturnValue(null);
 
-    onDragLeave({ target: el, dataTransfer } as any);
+    onDragLeave(createEvent());
 
-    expect(mocks.findDropZone).toHaveBeenCalledWith(el);
-    expect(mocks.attribute).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(mocks.findDropZone).toHaveBeenCalledWith(target);
     expect(el.isDragOver).toBe(true);
     expect(el.isDropping).toBe(true);
     expect(el.allowedDrop).toBe(true);
-  });
-
-  it("preserves state when moving between descendants of the dropzone", () => {
-    const child = document.createElement("span");
-    const relatedTarget = document.createElement("button");
-    el.append(child, relatedTarget);
-
-    onDragLeave({ target: child, relatedTarget, dataTransfer } as any);
-
-    expect(mocks.findDropZone).toHaveBeenCalledWith(child);
-    expect(mocks.attribute).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
-    expect(el.isDragOver).toBe(true);
-    expect(el.isDropping).toBe(true);
-    expect(el.allowedDrop).toBe(true);
-  });
-
-  it("resets state when leaving the dropzone from a descendant", () => {
-    const child = document.createElement("span");
-    const outside = document.createElement("div");
-    el.append(child);
-
-    onDragLeave({ target: child, relatedTarget: outside, dataTransfer } as any);
-
-    expect(el.isDragOver).toBe(false);
-    expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
-    expect(el.dropEffect).toBeUndefined();
-    expect(mocks.attribute).toHaveBeenCalledWith(el, "if:dropping");
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
-  });
-
-  it("resets state when relatedTarget is null", () => {
-    onDragLeave({ target: el, relatedTarget: null, dataTransfer } as any);
-
-    expect(el.isDragOver).toBe(false);
-    expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
-    expect(el.dropEffect).toBeUndefined();
-    expect(mocks.attribute).toHaveBeenCalledWith(el, "if:dropping");
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(el.dropEffect).toBe("copy");
   });
 
   it("does nothing when the dropzone is not being dragged over", () => {
     el.isDragOver = false;
 
-    onDragLeave({ target: el, dataTransfer } as any);
+    onDragLeave(createEvent());
 
-    expect(mocks.findDropZone).toHaveBeenCalledWith(el);
-    expect(mocks.attribute).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).not.toHaveBeenCalled();
+    expect(mocks.findDropZone).toHaveBeenCalledWith(target);
+    expect(el.isDragOver).toBe(false);
     expect(el.isDropping).toBe(true);
     expect(el.allowedDrop).toBe(true);
-  });
-
-  it("marks state dirty when the dropzone has if:dropping", () => {
-    mocks.attribute.mockReturnValue({});
-
-    onDragLeave({ target: el, dataTransfer } as any);
-
-    expect(el.isDragOver).toBe(false);
-    expect(el.isDropping).toBe(false);
-    expect(el.allowedDrop).toBe(false);
-    expect(el.dropEffect).toBeUndefined();
-    expect(mocks.attribute).toHaveBeenCalledWith(el, "if:dropping");
-    expect(mocks.markStateDirty).toHaveBeenCalledOnce();
+    expect(el.dropEffect).toBe("copy");
   });
 });

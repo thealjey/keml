@@ -1,4 +1,4 @@
-import { markStateDirty, MutationType } from "../data.mts";
+import { MutationType } from "../data.mts";
 import { FormTransferItemList } from "../runtime/FormTransferItemList.mts";
 import { traverseAttributes } from "../runtime/traverseAttributes.mts";
 import { attribute } from "../util/attribute.mts";
@@ -39,10 +39,8 @@ export const onDragEnter = ({ target, dataTransfer }: DragEvent) => {
         el.allowedDrop || (el.dropEffect = "none");
       }
 
-      if (el.allowedDrop && attribute(el, "if:dropping")) {
-        el.isDropping = true;
-        markStateDirty();
-      }
+      el.allowedDrop && (el.isDropping = true);
+
       log(
         el,
         "allowed drop",

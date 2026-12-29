@@ -6,9 +6,13 @@ import { matchesName } from "./matchesName.mts";
  * Returns `false` as soon as a matching attribute is found; otherwise returns
  * `true`.
  */
-export function presentAttrGate(this: AttrRule, { attributes }: Element) {
+export function presentAttrGate(
+  this: AttrRule,
+  { attributes }: Element,
+  current: string,
+) {
   for (const { name } of attributes) {
-    if (matchesName.call(name, this.match)) {
+    if (name !== current && matchesName.call(name, this.match)) {
       return false;
     }
   }

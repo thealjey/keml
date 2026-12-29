@@ -5,12 +5,9 @@ const mocks = vi.hoisted(() => ({
   jobs: [] as any[],
   urls: [] as any[],
   nextJob: undefined as any,
-  markStateDirty: vi.fn(),
   attribute: vi.fn(),
   pushRenderPayload: vi.fn(),
 }));
-
-vi.mock("../data.mts", () => ({ markStateDirty: mocks.markStateDirty }));
 
 vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
 
@@ -69,7 +66,6 @@ beforeEach(() => {
   mocks.urls.length = 0;
   mocks.nextJob = undefined;
 
-  mocks.markStateDirty.mockClear();
   mocks.attribute.mockReset();
   mocks.attribute.mockImplementation((_el, name) =>
     name === "multiplex" && mocks.multiplex !== undefined ?
@@ -237,7 +233,6 @@ describe("ResolverQueue", () => {
       expect(queue.isLoading).toBe(true);
       expect(first.consume).toHaveBeenCalledOnce();
       expect(second.consume).toHaveBeenCalledOnce();
-      expect(mocks.markStateDirty).toHaveBeenCalledOnce();
     });
 
     it("uses the most recently added job for failure and timeout state", () => {
@@ -358,7 +353,6 @@ describe("ResolverQueue", () => {
       queue.onJobUpdate();
 
       expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
-      expect(mocks.markStateDirty).toHaveBeenCalledOnce();
     });
   });
 });

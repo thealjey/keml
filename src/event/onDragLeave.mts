@@ -1,5 +1,3 @@
-import { markStateDirty } from "../data.mts";
-import { attribute } from "../util/attribute.mts";
 import { findDropZone } from "../util/findDropZone.mts";
 
 /**
@@ -26,7 +24,6 @@ export const onDragLeave = ({
     ) {
       el.isDragOver = el.isDropping = el.allowedDrop = false;
       el.dropEffect = undefined;
-      attribute(el, "if:dropping") && markStateDirty();
     }
   }
 };

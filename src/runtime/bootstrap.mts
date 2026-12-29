@@ -13,6 +13,10 @@ import { SseManager } from "../network/SseManager.mts";
 import { render } from "../render/render.mts";
 import { observe } from "../util/bind.mts";
 import { noop } from "../util/noop.mts";
+import {
+  defineStatefulElement,
+  defineStatefulQueue,
+} from "./defineStateful.mts";
 import { mutationObserver } from "./mutationObserver.mts";
 import { traverseAttributes } from "./traverseAttributes.mts";
 
@@ -36,9 +40,11 @@ export const bootstrap = () => {
       sameSite: "lax",
     })
     .catch(noop);
+
   setOnEvent(onEvent);
   setOnDragStart(onDragStart);
   setOnDragEnter(onDragEnter);
+
   traverseAttributes(
     MutationType.ADDED | MutationType.ADDED_NODE,
     document.childNodes,
@@ -49,10 +55,15 @@ export const bootstrap = () => {
     childList: true,
     subtree: true,
   });
+
+  defineStatefulElement(["isIntersecting", "isDragging", "isDropping"]);
+  defineStatefulQueue(["isLoading", "isFailure", "isTimeout"]);
+
   document.addEventListener("change", markStateRefDirty, true);
   document.addEventListener("input", markStateRefDirty, true);
   document.addEventListener("reset", markStateRefDirty, true);
   addEventListener("popstate", fireNavigate, true);
   addEventListener("beforeunload", SseManager.instance.stop, true);
+
   render();
 };

@@ -3,13 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   concealEvent: {} as Event,
   revealEvent: {} as Event,
-  markStateDirty: vi.fn(),
 }));
 
 vi.mock("../data.mts", () => ({
   concealEvent: mocks.concealEvent,
   revealEvent: mocks.revealEvent,
-  markStateDirty: mocks.markStateDirty,
 }));
 
 vi.mock("../util/call.mts", () => ({ forEach: vi.fn() }));
@@ -29,8 +27,6 @@ describe("onIntersection", () => {
       observedIntersection: false,
       dispatchEvent: vi.fn(),
     };
-
-    mocks.markStateDirty.mockClear();
   });
 
   it("dispatches reveal and records the intersection", () => {
@@ -42,7 +38,6 @@ describe("onIntersection", () => {
     expect(el.isIntersecting).toBe(true);
     expect(el.observedIntersection).toBe(true);
     expect(el.dispatchEvent).toHaveBeenCalledExactlyOnceWith(mocks.revealEvent);
-    expect(mocks.markStateDirty).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("dispatches conceal when leaving a previously observed intersection", () => {
@@ -58,7 +53,6 @@ describe("onIntersection", () => {
     expect(el.dispatchEvent).toHaveBeenCalledExactlyOnceWith(
       mocks.concealEvent,
     );
-    expect(mocks.markStateDirty).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("does not dispatch conceal when leaving an unobserved intersection", () => {
@@ -70,6 +64,5 @@ describe("onIntersection", () => {
     expect(el.isIntersecting).toBe(false);
     expect(el.observedIntersection).toBe(false);
     expect(el.dispatchEvent).not.toHaveBeenCalled();
-    expect(mocks.markStateDirty).toHaveBeenCalledExactlyOnceWith();
   });
 });
