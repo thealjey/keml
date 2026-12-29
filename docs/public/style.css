@@ -289,6 +289,8 @@ svg.chart {
 
   .task-column h2 {
     text-align: center;
+    border-top: none;
+    margin-top: 0;
   }
 
   .task {
