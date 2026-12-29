@@ -99,12 +99,7 @@ export const attrRules: AttrRule[] = [
   { match: "autofocus", added: setFocusElement },
   { match: "cancel", added: add(cancelElements), removed: del(cancelElements) },
   { match: "fetch", added: add(fetchElements), removed: del(fetchElements) },
-  {
-    match: "fetch",
-    removed({ resolverQueue }) {
-      resolverQueue?.abort();
-    },
-  },
+  { match: "fetch", removed: ({ resolverQueue }) => resolverQueue?.abort() },
   { match: "if", added: add(ifElements), removed: del(ifElements) },
   {
     match: ["if", /^if:/],
