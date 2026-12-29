@@ -45,6 +45,9 @@ export const bootstrap = () => {
   setOnDragStart(onDragStart);
   setOnDragEnter(onDragEnter);
 
+  defineStatefulElement(["isIntersecting", "isDragging", "isDropping"]);
+  defineStatefulQueue(["isLoading", "isFailure", "isTimeout"]);
+
   traverseAttributes(
     MutationType.ADDED | MutationType.ADDED_NODE,
     document.childNodes,
@@ -55,9 +58,6 @@ export const bootstrap = () => {
     childList: true,
     subtree: true,
   });
-
-  defineStatefulElement(["isIntersecting", "isDragging", "isDropping"]);
-  defineStatefulQueue(["isLoading", "isFailure", "isTimeout"]);
 
   document.addEventListener("change", markStateRefDirty, true);
   document.addEventListener("input", markStateRefDirty, true);
