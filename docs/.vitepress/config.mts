@@ -40,8 +40,7 @@ export default defineConfig({
           link: "/concepts/",
           items: [
             { text: "Installation", link: "/concepts/installation" },
-            { text: "Integration", link: "/concepts/integration" },
-            { text: "Extensibility", link: "/concepts/extensibility" },
+            { text: "Working with KEML", link: "/concepts/working-with-keml" },
             { text: "Demos", link: "/concepts/demos" },
           ],
         },

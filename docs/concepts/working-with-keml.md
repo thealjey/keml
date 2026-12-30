@@ -1,0 +1,54 @@
+# Working with KEML
+
+## It's just HTML
+
+KEML doesn't introduce a new way of writing HTML, nor does it ask you to change
+the way you use JavaScript.
+
+You can use the same elements, attributes, and events you're already familiar
+with. You can write your own JavaScript, use any frameworks and libraries, and
+combine them with KEML however you like. Dynamically created elements work just
+as well as those rendered by the server.
+
+There is deliberately no extension mechanism. The focus is on providing
+general-purpose building blocks rather than dedicated solutions for individual
+use cases.
+
+Ideally, you shouldn't have to write any client-side JavaScript at all. If you
+find yourself needing it to implement application behavior, that may indicate a
+missing primitive rather than an inherent limitation of the platform.
+
+If there's something you believe would be useful to others as well, consider
+requesting it on [GitHub](https://github.com/thealjey/keml/issues/). If it makes
+sense as a general-purpose utility, it can and should be added to KEML itself.
+
+## Help KEML grow
+
+KEML's philosophy of making HTML slightly better while making you feel like it
+isn't even there, being completely unintrusive and knowing nothing about you or
+your app, comes at the cost of its own discoverability.
+
+So, if you're enjoying it and would like to help it grow without contributing
+directly, please consider adding a "Built with KEML" badge to your README:
+
+[![Built with KEML](https://img.shields.io/badge/built_with_keml-161618?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyBoZWlnaHQ9IjEwMDAiIHdpZHRoPSIxMDAwIiB2aWV3Qm94PSIwIDAgMTAwMCAxMDAwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJncmFkaWVudCI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNlNDRkMjYiIC8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iI2YxNjUyOSIgLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bWFzayBpZD0ibGV0dGVycyIgbWFzay10eXBlPSJsdW1pbmFuY2UiPgogICAgICA8cmVjdCB3aWR0aD0iMTAwMCIgaGVpZ2h0PSIxMDAwIiBmaWxsPSJ3aGl0ZSIgLz4KICAgICAgPHBhdGggZmlsbD0iYmxhY2siIGQ9Ik0gMCA1MzcgQyA2NSA0NzcgOTkgNDUyIDExNiA0MjcgTCAxNzEgNDI3IEMgMTQxIDQ2OSA4NCA1MTAgNDIgNTUyIEMgODUgNTg2IDEzNSA2MzAgMTg0IDcwMyBMIDEyNiA3MDMgQyA5NSA2NTYgNTMgNjE1IDAgNTc1IFoiIC8+CiAgICAgIDxwYXRoIGZpbGw9ImJsYWNrIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0gMjcyIDU3OCBDIDI2NiA2NjEgMzY4IDY4MyA0NDEgNjUzIEwgNDQ4IDY5NCBDIDI1OCA3NDkgMjE0IDYzNCAyMjEgNTQxIEMgMjM4IDM4MSA0ODYgMzY3IDQ2NyA1NzggWiBNIDI3MyA1MzkgQyAyNzQgNDQ4IDQxOCA0MjQgNDE3IDUzOSBaIiAvPgogICAgICA8cGF0aCBmaWxsPSJibGFjayIgZD0iTSA1MTkgNDM2IEMgNTI1IDQyOSA2MDcgNDA1IDY0NCA0NDIgQyA2NTYgNDI4IDc0NCAzODUgNzY5IDQ4NiBMIDc2OSA3MDMgTCA3MjQgNzAzIEwgNzI0IDQ4NyBDIDcwNCA0NDQgNjcyIDQ2NCA2NjQgNDc3IEwgNjY0IDU5NiBMIDYyMSA1OTYgTCA2MjEgNDg4IEMgNjEzIDQ1MCA1NzAgNDYyIDU2MiA0NjcgTCA1NjIgNzAyIEwgNTE5IDcwMiBaIiAvPgogICAgICA8cGF0aCBmaWxsPSJibGFjayIgZD0iTSA4MjMgMjk1IEwgOTUxIDI5NSBMIDk1MSA2MjAgQyA5NTggNjQ2IDk1NyA2NjYgMTAwMCA2NjUgTCAxMDAwIDcwNyBDIDkwOCA3MTYgOTA2IDY0NSA5MDMgNjI5IEwgOTAzIDMzNiBMIDgyMyAzMzYgWiIgLz4KICAgIDwvbWFzaz4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjEwMDAiIGhlaWdodD0iMTAwMCIgcng9IjEyNSIgZmlsbD0idXJsKCNncmFkaWVudCkiIG1hc2s9InVybCgjbGV0dGVycykiIC8+Cjwvc3ZnPgo=)](https://thealjey.github.io/keml/)
+
+```md
+[![Built with KEML](https://img.shields.io/badge/built_with_keml-161618?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyBoZWlnaHQ9IjEwMDAiIHdpZHRoPSIxMDAwIiB2aWV3Qm94PSIwIDAgMTAwMCAxMDAwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJncmFkaWVudCI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNlNDRkMjYiIC8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iI2YxNjUyOSIgLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bWFzayBpZD0ibGV0dGVycyIgbWFzay10eXBlPSJsdW1pbmFuY2UiPgogICAgICA8cmVjdCB3aWR0aD0iMTAwMCIgaGVpZ2h0PSIxMDAwIiBmaWxsPSJ3aGl0ZSIgLz4KICAgICAgPHBhdGggZmlsbD0iYmxhY2siIGQ9Ik0gMCA1MzcgQyA2NSA0NzcgOTkgNDUyIDExNiA0MjcgTCAxNzEgNDI3IEMgMTQxIDQ2OSA4NCA1MTAgNDIgNTUyIEMgODUgNTg2IDEzNSA2MzAgMTg0IDcwMyBMIDEyNiA3MDMgQyA5NSA2NTYgNTMgNjE1IDAgNTc1IFoiIC8+CiAgICAgIDxwYXRoIGZpbGw9ImJsYWNrIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0gMjcyIDU3OCBDIDI2NiA2NjEgMzY4IDY4MyA0NDEgNjUzIEwgNDQ4IDY5NCBDIDI1OCA3NDkgMjE0IDYzNCAyMjEgNTQxIEMgMjM4IDM4MSA0ODYgMzY3IDQ2NyA1NzggWiBNIDI3MyA1MzkgQyAyNzQgNDQ4IDQxOCA0MjQgNDE3IDUzOSBaIiAvPgogICAgICA8cGF0aCBmaWxsPSJibGFjayIgZD0iTSA1MTkgNDM2IEMgNTI1IDQyOSA2MDcgNDA1IDY0NCA0NDIgQyA2NTYgNDI4IDc0NCAzODUgNzY5IDQ4NiBMIDc2OSA3MDMgTCA3MjQgNzAzIEwgNzI0IDQ4NyBDIDcwNCA0NDQgNjcyIDQ2NCA2NjQgNDc3IEwgNjY0IDU5NiBMIDYyMSA1OTYgTCA2MjEgNDg4IEMgNjEzIDQ1MCA1NzAgNDYyIDU2MiA0NjcgTCA1NjIgNzAyIEwgNTE5IDcwMiBaIiAvPgogICAgICA8cGF0aCBmaWxsPSJibGFjayIgZD0iTSA4MjMgMjk1IEwgOTUxIDI5NSBMIDk1MSA2MjAgQyA5NTggNjQ2IDk1NyA2NjYgMTAwMCA2NjUgTCAxMDAwIDcwNyBDIDkwOCA3MTYgOTA2IDY0NSA5MDMgNjI5IEwgOTAzIDMzNiBMIDgyMyAzMzYgWiIgLz4KICAgIDwvbWFzaz4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjEwMDAiIGhlaWdodD0iMTAwMCIgcng9IjEyNSIgZmlsbD0idXJsKCNncmFkaWVudCkiIG1hc2s9InVybCgjbGV0dGVycykiIC8+Cjwvc3ZnPgo=)](https://thealjey.github.io/keml/)
+```
+
+Or simply link to it somewhere on your site:
+
+[Built with KEML](https://thealjey.github.io/keml/)
+
+```html
+<a href="https://thealjey.github.io/keml/">Built with KEML</a>
+```
+
+I'll leave the design up to you.
+
+Starring the [repository on GitHub](https://github.com/thealjey/keml/) would
+also be greatly appreciated.
+
+None of this is a requirement, but it can help you spread the love if you so
+desire 💖. 
