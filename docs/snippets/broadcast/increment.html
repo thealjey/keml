@@ -1,0 +1,28 @@
+<p>
+  Looks like a normal increment, right? Well, it is 😉 But not so fast. There's
+  more to it than meets the eye.
+</p>
+<p>
+  Try opening another browser tab, or even several, with this same demo app.
+  Clicking the "increment" button in any of them increments the counter in all
+  of them!
+</p>
+
+<form
+  action="/broadcast/increment"
+  on:submit="getBroadcastField"
+  fetch="getBroadcastField"
+  result="broadcastedIncrement"
+  broadcast
+>
+  <input
+    type="text"
+    class="input"
+    name="counter"
+    value="0"
+    readonly
+    render="broadcastedIncrement"
+    position="replaceWith"
+  />
+  <button class="btn mt2">increment</button>
+</form>

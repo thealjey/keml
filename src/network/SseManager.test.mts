@@ -1,19 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SseManager } from "./SseManager.mts";
 
-const { mocks } = vi.hoisted(() => ({
-  mocks: {
-    sseElements: new Set<Element>(),
-    attribute: vi.fn(),
-    pushRenderPayload: vi.fn(),
-    K_URL: vi.fn(),
-    K_Request: vi.fn(),
-    SseSource: vi.fn(),
-  },
+const mocks = vi.hoisted(() => ({
+  sseElements: [] as Element[],
+  pushRenderPayload: vi.fn(),
+  requestCredentials: new WeakMap<Element, string>(),
 }));
 
 vi.mock("../data.mts", () => ({ sseElements: mocks.sseElements }));
 
-vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
+vi.mock("../util/attribute.mts", () => ({
+  attribute: (el: Element, name: string) => {
+    const value = el.getAttribute(name);
+    return value === null ? undefined : { value };
+  },
+}));
 
 vi.mock("../util/bind.mts", () => ({
   pushRenderPayload: mocks.pushRenderPayload,
@@ -21,407 +22,389 @@ vi.mock("../util/bind.mts", () => ({
 
 vi.mock("./K_URL.mts", () => ({
   K_URL: class {
-    constructor(el: Element) {
-      mocks.K_URL(el);
-      return { href: (el as Element & { href: string }).href, el };
+    href: string;
+
+    constructor(public el: Element) {
+      this.href = el.getAttribute("href") ?? "";
     }
   },
 }));
 
 vi.mock("./K_Request.mts", () => ({
   K_Request: class {
+    credentials: string;
+    withCredentials: boolean;
+
     constructor(url: { el: Element }) {
-      mocks.K_Request(url);
-      const credentials = (url.el as Element & { credentials: string })
-        .credentials;
-      return { credentials, withCredentials: credentials === "include" };
+      this.credentials = mocks.requestCredentials.get(url.el) ?? "same-origin";
+      this.withCredentials = this.credentials === "include";
     }
   },
 }));
 
 vi.mock("./SseSource.mts", () => ({
-  SseSource: class {
-    constructor(...args: unknown[]) {
-      return mocks.SseSource(...args);
+  SseSource: class extends Set<string> {
+    constructor(
+      public url: { href: string },
+      public withCredentials: boolean,
+      public onMessage: unknown,
+      events: Set<string>,
+    ) {
+      super(events);
+    }
+
+    reconcileWith(events: Set<string>) {
+      this.clear();
+      for (const event of events) this.add(event);
     }
   },
 }));
 
-import { SseManager } from "./SseManager.mts";
-
-const createSource = () => ({ clear: vi.fn(), reconcileWith: vi.fn() });
-
-const createElement = (
-  href: string,
-  credentials = "same-origin",
+function element(
+  href = "/events",
   event?: string,
-) => {
-  const el = document.createElement("div") as any;
+  credentials = "same-origin",
+): Element {
+  const el = document.createElement("div");
+  el.setAttribute("href", href);
 
-  el.href = href;
-  el.credentials = credentials;
+  if (event !== undefined) {
+    el.setAttribute("sse", event);
+  }
 
-  if (event !== undefined) el.setAttribute("sse", event);
+  mocks.requestCredentials.set(el, credentials);
 
   return el;
-};
+}
 
-const configureSources = () => {
-  const sources: ReturnType<typeof createSource>[] = [];
+class ExistingSource extends Set<string> {
+  reconcileWith = vi.fn();
 
-  mocks.SseSource.mockImplementation(() => {
-    const source = createSource();
-    sources.push(source);
-    return source;
+  // @ts-ignore
+  clear = vi.fn(() => {
+    super.clear();
   });
+}
 
-  return sources;
-};
+function existingSource(events: string[] = []) {
+  return new ExistingSource(events);
+}
+
+function messageSource(href = "/events", withCredentials = false) {
+  return { url: { href }, withCredentials } as never;
+}
 
 describe("SseManager", () => {
   beforeEach(() => {
-    mocks.sseElements.clear();
-    mocks.attribute.mockReset();
+    mocks.sseElements.length = 0;
     mocks.pushRenderPayload.mockReset();
-    mocks.K_URL.mockReset();
-    mocks.K_Request.mockReset();
-    mocks.SseSource.mockReset();
-
-    mocks.attribute.mockImplementation((el: Element, name: string) =>
-      el.hasAttribute(name) ? el.getAttributeNode(name) : null,
-    );
-  });
-
-  afterEach(() => {
-    mocks.sseElements.clear();
-  });
-
-  describe("instance", () => {
-    it("returns the singleton instance", () => {
-      const first = SseManager.instance;
-      const second = SseManager.instance;
-
-      expect(first).toBeInstanceOf(SseManager);
-      expect(second).toBe(first);
-    });
+    mocks.requestCredentials = new WeakMap();
   });
 
   describe("getEvent", () => {
-    it("returns the configured event name", () => {
+    it("returns the configured event", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "same-origin", "update");
 
-      expect(manager.getEvent(el)).toBe("update");
-      expect(mocks.attribute).toHaveBeenCalledWith(el, "sse");
+      expect(manager.getEvent(element("/events", "updates"))).toBe("updates");
     });
 
-    it("defaults to message when the attribute is absent", () => {
+    it("defaults to message when the event is absent", () => {
       const manager = new SseManager();
-      const el = createElement("/events");
 
-      expect(manager.getEvent(el)).toBe("message");
+      expect(manager.getEvent(element())).toBe("message");
     });
 
-    it("defaults to message when the attribute is empty", () => {
+    it("defaults to message when the event is empty", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "same-origin", "");
 
-      expect(manager.getEvent(el)).toBe("message");
+      expect(manager.getEvent(element("/events", ""))).toBe("message");
     });
   });
 
   describe("onMessage", () => {
-    it("dispatches the document to a matching subscription", () => {
+    it("delivers a matching message", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "same-origin", "update");
-      const source = {
-        url: { href: "/events" },
-        withCredentials: false,
-      } as any;
-      const data = document.implementation.createHTMLDocument("message");
+      const el = element("/events", "updates");
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(el);
 
-      manager.onMessage(source, "update", data);
+      manager.onMessage(messageSource(), "updates", "payload");
 
-      expect(mocks.K_URL).toHaveBeenCalledWith(el);
-      expect(mocks.K_Request).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(1);
       expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
         el,
         isFailure: false,
         isTimeout: false,
-        docs: [data],
+        results: ["payload"],
       });
     });
 
-    it("does not dispatch when the event name differs", () => {
+    it("does not deliver a message for a different event", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "same-origin", "update");
-      const source = {
-        url: { href: "/events" },
-        withCredentials: false,
-      } as any;
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(element("/events", "updates"));
 
-      manager.onMessage(source, "message", document);
+      manager.onMessage(messageSource(), "alerts", "payload");
 
       expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
     });
 
-    it("does not dispatch when the URL differs", () => {
+    it("does not deliver a message for a different URL", () => {
       const manager = new SseManager();
-      const el = createElement("/other", "same-origin", "update");
-      const source = {
-        url: { href: "/events" },
-        withCredentials: false,
-      } as any;
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(element("/other", "updates"));
 
-      manager.onMessage(source, "update", document);
+      manager.onMessage(messageSource("/events"), "updates", "payload");
 
       expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
     });
 
-    it("does not dispatch when the credentials mode differs", () => {
+    it("does not deliver a message when credentials modes differ", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "include", "update");
-      const source = {
-        url: { href: "/events" },
-        withCredentials: false,
-      } as any;
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(element("/events", "updates", "include"));
 
-      manager.onMessage(source, "update", document);
+      manager.onMessage(messageSource("/events", false), "updates", "payload");
 
       expect(mocks.pushRenderPayload).not.toHaveBeenCalled();
     });
 
-    it("dispatches when both source and request use included credentials", () => {
+    it("delivers a message when both sides use credentials", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "include", "update");
-      const source = { url: { href: "/events" }, withCredentials: true } as any;
+      const el = element("/events", "updates", "include");
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(el);
 
-      manager.onMessage(source, "update", document);
+      manager.onMessage(messageSource("/events", true), "updates", "payload");
 
-      expect(mocks.pushRenderPayload).toHaveBeenCalledOnce();
+      expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(1);
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el,
+        isFailure: false,
+        isTimeout: false,
+        results: ["payload"],
+      });
     });
 
-    it("checks every subscribed element", () => {
+    it("uses message as the default event", () => {
       const manager = new SseManager();
-      const first = createElement("/other", "same-origin", "update");
-      const second = createElement("/events", "same-origin", "update");
-      const source = {
-        url: { href: "/events" },
-        withCredentials: false,
-      } as any;
+      const el = element();
 
-      mocks.sseElements.add(first);
-      mocks.sseElements.add(second);
+      mocks.sseElements.push(el);
 
-      manager.onMessage(source, "update", document);
+      manager.onMessage(messageSource(), "message", "payload");
 
-      expect(mocks.pushRenderPayload).toHaveBeenCalledOnce();
-      expect(mocks.pushRenderPayload).toHaveBeenCalledWith(
-        expect.objectContaining({ el: second }),
+      expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(1);
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el,
+        isFailure: false,
+        isTimeout: false,
+        results: ["payload"],
+      });
+    });
+
+    it("delivers only to matching elements", () => {
+      const manager = new SseManager();
+      const matching = element("/events", "updates");
+
+      mocks.sseElements.push(
+        matching,
+        element("/events", "alerts"),
+        element("/other", "updates"),
       );
+
+      manager.onMessage(messageSource(), "updates", "payload");
+
+      expect(mocks.pushRenderPayload).toHaveBeenCalledTimes(1);
+      expect(mocks.pushRenderPayload).toHaveBeenCalledWith({
+        el: matching,
+        isFailure: false,
+        isTimeout: false,
+        results: ["payload"],
+      });
     });
   });
 
   describe("start", () => {
-    it("creates both credential variants for a new URL", () => {
+    it("creates connections for a new subscription", () => {
       const manager = new SseManager();
-      const el = createElement("/events", "same-origin", "update");
-      const sources = configureSources();
 
-      mocks.sseElements.add(el);
+      mocks.sseElements.push(element("/events", "updates"));
 
       manager.start();
 
-      expect(manager.size).toBe(1);
-      expect(mocks.SseSource).toHaveBeenCalledTimes(2);
-      expect(mocks.SseSource).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({ href: "/events" }),
-        false,
-        manager.onMessage,
-        new Set(["update"]),
-      );
-      expect(mocks.SseSource).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({ href: "/events" }),
-        true,
-        manager.onMessage,
-        new Set(),
-      );
-      expect(manager.get("/events")).toEqual(sources);
+      expect(manager.has("/events")).toBe(true);
+
+      const [left, right] = manager.get("/events")!;
+
+      expect([...left]).toEqual(["updates"]);
+      expect([...right]).toEqual([]);
     });
 
     it("groups subscriptions by URL and credentials mode", () => {
       const manager = new SseManager();
-      const first = createElement("/events", "same-origin", "update");
-      const second = createElement("/events", "same-origin", "message");
-      const third = createElement("/events", "include", "custom");
-      const sources = configureSources();
 
-      mocks.sseElements.add(first);
-      mocks.sseElements.add(second);
-      mocks.sseElements.add(third);
-
-      manager.start();
-
-      expect(mocks.SseSource).toHaveBeenCalledTimes(2);
-      expect(mocks.SseSource).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({ href: "/events" }),
-        false,
-        manager.onMessage,
-        new Set(["update", "message"]),
+      mocks.sseElements.push(
+        element("/events", "updates"),
+        element("/events", "alerts"),
+        element("/events", "private", "include"),
       );
-      expect(mocks.SseSource).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({ href: "/events" }),
-        true,
-        manager.onMessage,
-        new Set(["custom"]),
+
+      manager.start();
+
+      const [left, right] = manager.get("/events")!;
+
+      expect([...left]).toEqual(["updates", "alerts"]);
+      expect([...right]).toEqual(["private"]);
+    });
+
+    it("creates separate connections for different URLs", () => {
+      const manager = new SseManager();
+
+      mocks.sseElements.push(
+        element("/first", "updates"),
+        element("/second", "alerts"),
       );
-      expect(manager.get("/events")).toEqual(sources);
-    });
-
-    it("uses message for subscriptions without an event attribute", () => {
-      const manager = new SseManager();
-      const el = createElement("/events");
-      configureSources();
-
-      mocks.sseElements.add(el);
 
       manager.start();
 
-      expect(mocks.SseSource).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({ href: "/events" }),
-        false,
-        manager.onMessage,
-        new Set(["message"]),
+      expect(manager.has("/first")).toBe(true);
+      expect(manager.has("/second")).toBe(true);
+      expect([...manager.get("/first")![0]]).toEqual(["updates"]);
+      expect([...manager.get("/second")![0]]).toEqual(["alerts"]);
+    });
+
+    it("uses message when the event is absent", () => {
+      const manager = new SseManager();
+
+      mocks.sseElements.push(element());
+
+      manager.start();
+
+      expect([...manager.get("/events")![0]]).toEqual(["message"]);
+    });
+
+    it("reconciles existing connections with current subscriptions", () => {
+      const manager = new SseManager();
+      const left = existingSource();
+      const right = existingSource();
+
+      manager.set("/events", [left, right] as never);
+
+      mocks.sseElements.push(
+        element("/events", "updates"),
+        element("/events", "private", "include"),
       );
-    });
-
-    it("reconciles existing connections with updated subscriptions", () => {
-      const manager = new SseManager();
-      const left = createSource();
-      const right = createSource();
-      const el = createElement("/events", "same-origin", "update");
-
-      manager.set("/events", [left, right] as any);
-      mocks.sseElements.add(el);
 
       manager.start();
 
-      expect(left.reconcileWith).toHaveBeenCalledOnce();
-      expect(left.reconcileWith).toHaveBeenCalledWith(new Set(["update"]));
-      expect(right.reconcileWith).toHaveBeenCalledOnce();
-      expect(right.reconcileWith).toHaveBeenCalledWith(new Set());
-      expect(mocks.SseSource).not.toHaveBeenCalled();
-      expect(manager.get("/events")).toEqual([left, right]);
+      expect(left.reconcileWith).toHaveBeenCalledTimes(1);
+      expect([...left.reconcileWith.mock.calls[0]![0]]).toEqual(["updates"]);
+
+      expect(right.reconcileWith).toHaveBeenCalledTimes(1);
+      expect([...right.reconcileWith.mock.calls[0]![0]]).toEqual(["private"]);
+
+      expect(manager.get("/events")![0]).toBe(left);
+      expect(manager.get("/events")![1]).toBe(right);
     });
 
-    it("reconciles both credential variants independently", () => {
+    it("removes connections whose URLs are no longer subscribed", () => {
       const manager = new SseManager();
-      const left = createSource();
-      const right = createSource();
-      const sameOrigin = createElement("/events", "same-origin", "update");
-      const included = createElement("/events", "include", "custom");
+      const left = existingSource(["updates"]);
+      const right = existingSource(["private"]);
 
-      manager.set("/events", [left, right] as any);
-      mocks.sseElements.add(sameOrigin);
-      mocks.sseElements.add(included);
+      manager.set("/events", [left, right] as never);
 
       manager.start();
 
-      expect(left.reconcileWith).toHaveBeenCalledWith(new Set(["update"]));
-      expect(right.reconcileWith).toHaveBeenCalledWith(new Set(["custom"]));
-    });
-
-    it("clears and removes connections with no remaining subscribers", () => {
-      const manager = new SseManager();
-      const left = createSource();
-      const right = createSource();
-
-      manager.set("/events", [left, right] as any);
-
-      manager.start();
-
-      expect(left.clear).toHaveBeenCalledOnce();
-      expect(right.clear).toHaveBeenCalledOnce();
       expect(manager.has("/events")).toBe(false);
-      expect(manager.size).toBe(0);
-      expect(mocks.SseSource).not.toHaveBeenCalled();
+      expect(left.clear).toHaveBeenCalledTimes(1);
+      expect(right.clear).toHaveBeenCalledTimes(1);
     });
 
-    it("removes outdated connections while creating connections for new URLs", () => {
+    it("retains existing connections for subscribed URLs", () => {
       const manager = new SseManager();
-      const oldLeft = createSource();
-      const oldRight = createSource();
-      const el = createElement("/new-events", "same-origin", "update");
-      const sources = configureSources();
+      const left = existingSource();
+      const right = existingSource();
 
-      manager.set("/old-events", [oldLeft, oldRight] as any);
-      mocks.sseElements.add(el);
+      manager.set("/events", [left, right] as never);
+      mocks.sseElements.push(element("/events", "updates"));
 
       manager.start();
 
-      expect(oldLeft.clear).toHaveBeenCalledOnce();
-      expect(oldRight.clear).toHaveBeenCalledOnce();
-      expect(manager.has("/old-events")).toBe(false);
-      expect(manager.get("/new-events")).toEqual(sources);
-      expect(mocks.SseSource).toHaveBeenCalledTimes(2);
+      expect(manager.get("/events")![0]).toBe(left);
+      expect(manager.get("/events")![1]).toBe(right);
+      expect(left.clear).not.toHaveBeenCalled();
+      expect(right.clear).not.toHaveBeenCalled();
     });
 
-    it("does not create duplicate connections for multiple subscriptions to one URL", () => {
+    it("does not create duplicate connections for an existing URL", () => {
       const manager = new SseManager();
-      const first = createElement("/events", "same-origin", "update");
-      const second = createElement("/events", "include", "custom");
-      configureSources();
+      const left = existingSource();
+      const right = existingSource();
 
-      mocks.sseElements.add(first);
-      mocks.sseElements.add(second);
+      manager.set("/events", [left, right] as never);
+      mocks.sseElements.push(element("/events", "updates"));
 
       manager.start();
-      manager.start();
 
-      expect(mocks.SseSource).toHaveBeenCalledTimes(2);
       expect(manager.size).toBe(1);
+      expect(manager.get("/events")![0]).toBe(left);
+      expect(manager.get("/events")![1]).toBe(right);
     });
   });
 
   describe("stop", () => {
-    it("clears both connections and empties the registry", () => {
+    it("clears every connection and empties the manager", () => {
       const manager = new SseManager();
-      const left = createSource();
-      const right = createSource();
-      const otherLeft = createSource();
-      const otherRight = createSource();
+      const left = existingSource(["updates"]);
+      const right = existingSource(["private"]);
+      const otherLeft = existingSource(["alerts"]);
+      const otherRight = existingSource();
 
-      manager.set("/first", [left, right] as any);
-      manager.set("/second", [otherLeft, otherRight] as any);
+      manager.set("/events", [left, right] as never);
+      manager.set("/other", [otherLeft, otherRight] as never);
 
       manager.stop();
 
-      for (const connection of [left, right, otherLeft, otherRight]) {
-        expect(connection.clear).toHaveBeenCalledOnce();
-      }
       expect(manager.size).toBe(0);
+
+      expect(left.clear).toHaveBeenCalledTimes(1);
+      expect(right.clear).toHaveBeenCalledTimes(1);
+      expect(otherLeft.clear).toHaveBeenCalledTimes(1);
+      expect(otherRight.clear).toHaveBeenCalledTimes(1);
     });
 
-    it("handles an empty registry", () => {
+    it("handles an empty manager", () => {
       const manager = new SseManager();
 
       expect(() => manager.stop()).not.toThrow();
       expect(manager.size).toBe(0);
+    });
+  });
+
+  describe("instance", () => {
+    it("creates the singleton instance on first access", () => {
+      const instance = SseManager.instance;
+
+      expect(instance).toBeInstanceOf(SseManager);
+    });
+
+    it("returns the same instance on subsequent access", () => {
+      const first = SseManager.instance;
+      const second = SseManager.instance;
+
+      expect(second).toBe(first);
+    });
+
+    it("preserves state across accesses", () => {
+      const instance = SseManager.instance;
+
+      instance.set("/events", [] as never);
+
+      expect(SseManager.instance.has("/events")).toBe(true);
+
+      instance.clear();
     });
   });
 });

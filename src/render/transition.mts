@@ -5,23 +5,23 @@ import {
 } from "../data.mts";
 import { attribute } from "../util/attribute.mts";
 import { noop } from "../util/noop.mts";
+import { patch } from "./patchers.mts";
 
-const transitions: [(node: Element, nodes: Node[]) => void, Element, Node[]][] =
-  [];
+type Args = Parameters<typeof patch>;
 
+const transitions: Args[] = [];
+
+/** Applies all queued DOM updates in order. */
 const transition = () => {
-  let batch:
-    [(node: Element, nodes: Node[]) => void, Element, Node[]] | undefined;
+  let batch: Args | undefined;
   while ((batch = transitions.shift())) {
-    batch[0](batch[1], batch[2]);
+    patch(...batch);
   }
 };
 
 /**
- * Starts a view transition when pending DOM updates are available.
- *
- * Processes all queued updates as part of the transition and clears the
- * transitioning flag when the transition finishes.
+ * Starts a view transition when queued updates exist and no transition is
+ * currently active.
  */
 export const startTransition = () => {
   if (!getTransitioning() && transitions.length) {
@@ -34,17 +34,13 @@ export const startTransition = () => {
 };
 
 /**
- * Queues a DOM update for execution within a view transition.
+ * Queues a DOM update for a view transition when supported and enabled on
+ * the target element.
  *
- * Returns a truthy value when the browser supports view transitions and
- * the element has a `transition` attribute. Otherwise, leaves the update
- * for immediate execution by the caller.
+ * @param args The element and nodes to update.
+ * @returns The queue length when added, or a falsy value when not queued.
  */
-export const addTransition = (
-  patcher: (node: Element, nodes: Node[]) => void,
-  el: Element,
-  nodes: Node[],
-) =>
+export const addTransition = (...args: Args) =>
   !!document.startViewTransition &&
-  attribute(el, "transition") &&
-  transitions.push([patcher, el, nodes]);
+  attribute(args[0], "transition") &&
+  transitions.push(args);

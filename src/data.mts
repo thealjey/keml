@@ -31,12 +31,14 @@ export const navigateEvent = new Event("navigate");
 export const resultEvent = new Event("result");
 export const revealEvent = new Event("reveal");
 export const successEvent = new Event("success");
+export const renderEvent = new Event("render");
 export const timeoutEvent = new Event("timeout");
 export const dropCompleteEvent = new Event("dropcomplete");
 
 export const attrEventQueue: [Element, string][] = [];
 export const discoverQueue: Element[] = [];
 export const renderQueue: RenderPayload[] = [];
+export const broadcastQueue: RenderResults[] = [];
 export const resetQueue: Element[] = [];
 export const scrollQueue: Element[] = [];
 
@@ -45,6 +47,7 @@ let refDirty = false;
 let focusEl: Element | undefined;
 let needsSse = false;
 let transitioning = false;
+let broadcastChannel: BroadcastChannel;
 let onEvt: EventListener;
 let onDrgStart: (event: DragEvent) => void;
 let onDrgEnter: (event: DragEvent) => void;
@@ -120,3 +123,19 @@ export const getOnDragEnter = () => onDrgEnter;
 /** Queues an attribute event for the given element. */
 export const pushAttrEvent = (el: Element, name: string) =>
   attrEventQueue.push([el, name]);
+
+const onMessage = ({ data }: MessageEvent) => broadcastQueue.push(data);
+
+/**
+ * Creates the shared KEML broadcast channel and registers its message
+ * listener.
+ */
+export const createBroadcastChannel = () => {
+  broadcastChannel = new BroadcastChannel("KEML");
+  broadcastChannel.addEventListener("message", onMessage);
+};
+
+/**
+ * Returns the shared KEML broadcast channel.
+ */
+export const getBroadcastChannel = () => broadcastChannel;

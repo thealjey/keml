@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   setTransitioning: vi.fn(),
   attribute: vi.fn(),
   noop: vi.fn(),
+  patch: vi.fn(),
+  startViewTransition: vi.fn(),
 }));
 
 vi.mock("../data.mts", () => ({
@@ -18,110 +20,91 @@ vi.mock("../util/attribute.mts", () => ({ attribute: mocks.attribute }));
 
 vi.mock("../util/noop.mts", () => ({ noop: mocks.noop }));
 
+vi.mock("./patchers.mts", () => ({ patch: mocks.patch }));
+
 import { addTransition, startTransition } from "./transition.mts";
 
 describe("transition", () => {
-  const realDocument = document;
-  let originalDescriptor: PropertyDescriptor | undefined;
-  let startViewTransition: ReturnType<typeof vi.fn>;
-
-  const createTransitionAttribute = () =>
-    realDocument.createAttribute("transition");
-
-  const drainTransitions = async () => {
-    mocks.attribute.mockReturnValue(createTransitionAttribute());
-    mocks.getTransitioning.mockReturnValue(false);
-
-    startTransition();
-
-    const callback = startViewTransition.mock.calls.at(-1)?.[0];
-    callback?.();
-
-    await Promise.resolve();
-    await Promise.resolve();
-  };
-
   beforeEach(() => {
-    mocks.clearTransitioning.mockReset();
-    mocks.getTransitioning.mockReset();
-    mocks.setTransitioning.mockReset();
-    mocks.attribute.mockReset();
-    mocks.noop.mockReset();
+    vi.clearAllMocks();
 
     mocks.getTransitioning.mockReturnValue(false);
-    mocks.attribute.mockReturnValue(null);
+    mocks.attribute.mockReturnValue(undefined);
+    mocks.startViewTransition.mockImplementation((callback: () => void) => {
+      callback();
+      return { finished: Promise.resolve() };
+    });
 
-    originalDescriptor = Object.getOwnPropertyDescriptor(
-      realDocument,
-      "startViewTransition",
-    );
-
-    startViewTransition = vi
-      .fn()
-      .mockReturnValue({ finished: Promise.resolve() });
-
-    Object.defineProperty(realDocument, "startViewTransition", {
+    Object.defineProperty(document, "startViewTransition", {
       configurable: true,
-      writable: true,
-      value: startViewTransition,
+      value: mocks.startViewTransition,
     });
   });
 
   afterEach(async () => {
-    await drainTransitions();
+    mocks.getTransitioning.mockReturnValue(false);
+    startTransition();
 
-    if (originalDescriptor) {
-      Object.defineProperty(
-        realDocument,
-        "startViewTransition",
-        originalDescriptor,
-      );
-    } else {
-      Reflect.deleteProperty(realDocument, "startViewTransition");
-    }
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    delete (document as any).startViewTransition;
   });
 
   describe("addTransition", () => {
-    it("does not queue updates when view transitions are unsupported", () => {
-      Object.defineProperty(realDocument, "startViewTransition", {
-        configurable: true,
-        value: undefined,
-      });
+    it("returns false when view transitions are unsupported", () => {
+      delete (document as any).startViewTransition;
 
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      expect(addTransition(patcher, el, [])).toBe(false);
+      expect(addTransition(el, nodes)).toBe(false);
       expect(mocks.attribute).not.toHaveBeenCalled();
+      expect(mocks.patch).not.toHaveBeenCalled();
     });
 
-    it("does not queue updates when the element has no transition attribute", () => {
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
+    it("returns false when the element has no transition attribute", () => {
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      expect(addTransition(patcher, el, [])).toBeFalsy();
-      expect(mocks.attribute).toHaveBeenCalledWith(el, "transition");
+      expect(addTransition(el, nodes)).toBeUndefined();
+
+      expect(mocks.attribute).toHaveBeenCalledExactlyOnceWith(el, "transition");
+      expect(mocks.patch).not.toHaveBeenCalled();
     });
 
-    it("queues an update and returns the queue length", () => {
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
-      const nodes: Node[] = [realDocument.createTextNode("content")];
+    it("queues the update when the element has a transition attribute", () => {
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
+      mocks.attribute.mockReturnValue({ value: "" });
 
-      expect(addTransition(patcher, el, nodes)).toBe(1);
+      expect(addTransition(el, nodes)).toBe(1);
+
+      expect(mocks.attribute).toHaveBeenCalledExactlyOnceWith(el, "transition");
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      startTransition();
+
+      expect(mocks.patch).toHaveBeenCalledExactlyOnceWith(el, nodes);
     });
 
-    it("does not execute the patcher immediately", () => {
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
+    it("queues multiple updates in order", () => {
+      const first = document.createElement("div");
+      const second = document.createElement("section");
+      const firstNodes = [document.createTextNode("first")];
+      const secondNodes = [document.createTextNode("second")];
 
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
+      mocks.attribute.mockReturnValue({ value: "" });
 
-      addTransition(patcher, el, []);
+      expect(addTransition(first, firstNodes)).toBe(1);
+      expect(addTransition(second, secondNodes)).toBe(2);
 
-      expect(patcher).not.toHaveBeenCalled();
+      startTransition();
+
+      expect(mocks.patch).toHaveBeenNthCalledWith(1, first, firstNodes);
+      expect(mocks.patch).toHaveBeenNthCalledWith(2, second, secondNodes);
     });
   });
 
@@ -131,108 +114,73 @@ describe("transition", () => {
 
       expect(mocks.getTransitioning).toHaveBeenCalledOnce();
       expect(mocks.setTransitioning).not.toHaveBeenCalled();
-      expect(startViewTransition).not.toHaveBeenCalled();
+      expect(mocks.startViewTransition).not.toHaveBeenCalled();
+      expect(mocks.patch).not.toHaveBeenCalled();
     });
 
-    it("does nothing when a transition is already running", () => {
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
+    it("starts a view transition and processes queued updates", () => {
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
-      addTransition(patcher, el, []);
-      mocks.getTransitioning.mockReturnValue(true);
-
-      startTransition();
-
-      expect(mocks.setTransitioning).not.toHaveBeenCalled();
-      expect(startViewTransition).not.toHaveBeenCalled();
-      expect(patcher).not.toHaveBeenCalled();
-    });
-
-    it("starts a transition and executes queued updates", () => {
-      const patcher = vi.fn();
-      const el = realDocument.createElement("div");
-      const nodes: Node[] = [realDocument.createTextNode("content")];
-
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
-      addTransition(patcher, el, nodes);
+      mocks.attribute.mockReturnValue({ value: "" });
+      addTransition(el, nodes);
 
       startTransition();
 
       expect(mocks.setTransitioning).toHaveBeenCalledOnce();
-      expect(startViewTransition).toHaveBeenCalledOnce();
-
-      startViewTransition.mock.calls[0]![0]();
-
-      expect(patcher).toHaveBeenCalledOnce();
-      expect(patcher).toHaveBeenCalledWith(el, nodes);
+      expect(mocks.startViewTransition).toHaveBeenCalledOnce();
+      expect(mocks.patch).toHaveBeenCalledExactlyOnceWith(el, nodes);
     });
 
-    it("executes all queued updates in order", () => {
-      const firstPatcher = vi.fn();
-      const secondPatcher = vi.fn();
-      const firstEl = realDocument.createElement("div");
-      const secondEl = realDocument.createElement("span");
-      const firstNodes: Node[] = [realDocument.createTextNode("first")];
-      const secondNodes: Node[] = [realDocument.createTextNode("second")];
+    it("does not start another transition while one is active", () => {
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
-
-      addTransition(firstPatcher, firstEl, firstNodes);
-      addTransition(secondPatcher, secondEl, secondNodes);
+      mocks.attribute.mockReturnValue({ value: "" });
+      addTransition(el, nodes);
+      mocks.getTransitioning.mockReturnValue(true);
 
       startTransition();
-      startViewTransition.mock.calls[0]![0]();
 
-      expect(firstPatcher).toHaveBeenCalledWith(firstEl, firstNodes);
-      expect(secondPatcher).toHaveBeenCalledWith(secondEl, secondNodes);
-      expect(firstPatcher.mock.invocationCallOrder[0]).toBeLessThan(
-        secondPatcher.mock.invocationCallOrder[0]!,
-      );
+      expect(mocks.startViewTransition).not.toHaveBeenCalled();
+      expect(mocks.setTransitioning).not.toHaveBeenCalled();
+      expect(mocks.patch).not.toHaveBeenCalled();
     });
 
     it("clears the transitioning flag when the transition finishes", async () => {
-      let resolveFinished!: () => void;
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      startViewTransition.mockReturnValue({
-        finished: new Promise<void>(resolve => {
-          resolveFinished = resolve;
-        }),
-      });
+      mocks.attribute.mockReturnValue({ value: "" });
+      addTransition(el, nodes);
 
-      const el = realDocument.createElement("div");
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
-
-      addTransition(vi.fn(), el, []);
       startTransition();
 
-      expect(mocks.clearTransitioning).not.toHaveBeenCalled();
-
-      resolveFinished();
       await Promise.resolve();
       await Promise.resolve();
 
       expect(mocks.clearTransitioning).toHaveBeenCalledOnce();
     });
 
-    it("passes rejected transition completion to noop and clears the flag", async () => {
+    it("ignores a rejected transition promise", async () => {
       const error = new Error("transition failed");
-      const finished = Promise.reject(error);
-      const rejection = finished.catch(reason => reason);
+      const el = document.createElement("div");
+      const nodes = [document.createTextNode("content")];
 
-      startViewTransition.mockReturnValue({ finished });
+      mocks.attribute.mockReturnValue({ value: "" });
+      mocks.startViewTransition.mockImplementation((callback: () => void) => {
+        callback();
+        return { finished: Promise.reject(error) };
+      });
 
-      const el = realDocument.createElement("div");
-      mocks.attribute.mockReturnValue(createTransitionAttribute());
-
-      addTransition(vi.fn(), el, []);
+      addTransition(el, nodes);
       startTransition();
 
-      await rejection;
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
 
-      expect(mocks.noop).toHaveBeenCalledWith(error);
+      expect(mocks.noop).toHaveBeenCalledOnce();
       expect(mocks.clearTransitioning).toHaveBeenCalledOnce();
     });
   });

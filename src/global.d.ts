@@ -88,5 +88,13 @@ interface RenderPayload {
   el: Element;
   isFailure: boolean;
   isTimeout: boolean;
-  docs: Document[];
+  results: string[];
+}
+
+/** HTML results associated with result actions. */
+interface RenderResults {
+  /** Space-separated result action names. */
+  actions: string;
+  /** HTML documents associated with the result actions. */
+  results: string[];
 }

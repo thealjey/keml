@@ -50,6 +50,9 @@ All event types are supported, regardless of their origin:
 1. `failure` - unsuccessful server result or time out
 1. `success` - successful server result
 1. `result` - regardless of success or failure, the server produced some results
+1. `render` - an element with a render attribute has rendered a result (be
+   warned that if the render operation results in the element no longer
+   existing, the event cannot occur)
 1. `discover` - the element becomes known to the system (if the `on:discover`
    attribute is removed and then added back, the event will be emitted again)
 1. `attr:<name>` - the attribute named `<name>` is added, removed, or changed

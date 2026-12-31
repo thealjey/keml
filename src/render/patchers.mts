@@ -1,3 +1,4 @@
+import { renderEvent } from "../data.mts";
 import { attribute } from "../util/attribute.mts";
 import { findFirstEquivalentNode } from "../util/findFirstEquivalentNode.mts";
 import { disableState } from "./state.mts";
@@ -120,4 +121,21 @@ export const patchers = {
       el.removeChild(childNodes[--len2]!);
     }
   },
+};
+
+/**
+ * Applies DOM updates to an element using its `position` attribute.
+ *
+ * Falls back to `replaceChildren` when the attribute is absent or unrecognized.
+ * Dispatches the render event after patching.
+ *
+ * @param el The element to update.
+ * @param nodes The nodes to insert.
+ */
+export const patch = (el: Element, nodes: Node[]) => {
+  (
+    patchers[attribute(el, "position")?.value as keyof typeof patchers] ??
+    patchers.replaceChildren
+  )(el, nodes);
+  el.dispatchEvent(renderEvent);
 };

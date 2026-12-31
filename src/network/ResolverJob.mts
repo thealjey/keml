@@ -1,5 +1,4 @@
 import { log } from "../util/log.mts";
-import { parseHTML } from "../util/parseHTML.mts";
 import { readDelimited } from "../util/readDelimited.mts";
 import { K_Request } from "./K_Request.mts";
 import { K_URL } from "./K_URL.mts";
@@ -7,24 +6,33 @@ import { K_URL } from "./K_URL.mts";
 const DELIM = /<!--\s*keml\s*-->/i;
 
 /**
- * Represents a single request and its response.
+ * Executes a resolver and collects its HTML results.
  *
- * Parses the response body as a stream of HTML documents separated by KEML
- * delimiters. Makes newly received documents available incrementally and
- * notifies the supplied callback when the job's observable state changes.
- *
- * Tracks loading, timeout, and failure status independently of the documents
- * received.
+ * A job represents a single execution. It notifies consumers of state changes
+ * through `onUpdate` and accumulates results as they arrive.
  */
 export class ResolverJob {
+  /** The request sent to the resolver. */
   declare req: K_Request;
+  /** An error encountered during execution. */
   declare error?: any;
+  /** The HTTP response status. */
   declare status?: number | undefined;
+  /** The element associated with the resolver. */
   declare el: Element;
+  /** Whether the resolver is currently executing. */
   isLoading = false;
+  /** Whether execution timed out. */
   isTimeout = false;
-  docs: Document[] = [];
+  /** Results received so far. */
+  results: string[] = [];
 
+  /**
+   * Creates a job for a resolver execution.
+   *
+   * @param url The resolver URL and its associated element.
+   * @param onUpdate Called whenever the job's observable state changes.
+   */
   constructor(
     public url: K_URL,
     public onUpdate: () => void,
@@ -34,18 +42,19 @@ export class ResolverJob {
   }
 
   /**
-   * Returns all documents received since the previous call and clears the
-   * available documents.
+   * Returns all pending results and clears the result buffer.
    */
   consume() {
-    const docs = this.docs;
-    this.docs = [];
-    return docs;
+    const results = this.results;
+    this.results = [];
+    return results;
   }
 
   /**
-   * Indicates whether the request failed, returned an unsuccessful HTTP
-   * status, or timed out.
+   * Whether execution ended in failure.
+   *
+   * An execution is considered a failure if it encounters an error, times out,
+   * or receives an HTTP response with a status above 399.
    */
   get isFailure() {
     return !!(
@@ -56,14 +65,10 @@ export class ResolverJob {
   }
 
   /**
-   * Starts the request and consumes its response stream.
+   * Executes the resolver and collects its results.
    *
-   * Notifies the update callback when loading starts, when the response
-   * status becomes available, when new documents arrive, and when processing
-   * finishes.
-   *
-   * A timeout aborts the request. An explicit abort does not count as a
-   * failure.
+   * Notifies consumers when execution starts, when the response status becomes
+   * available, when non-empty result batches arrive, and when execution ends.
    */
   async start() {
     this.isLoading = true;
@@ -79,9 +84,7 @@ export class ResolverJob {
       this.onUpdate();
 
       for await (const messages of readDelimited(res, DELIM)) {
-        for (const message of messages) {
-          this.docs.push(parseHTML(message));
-        }
+        this.results = this.results.concat(messages);
         messages.length && this.onUpdate();
       }
     } catch (error) {
@@ -102,7 +105,7 @@ export class ResolverJob {
   }
 
   /**
-   * Aborts the request and its response stream.
+   * Aborts the underlying request.
    */
   abort() {
     this.req.abort();

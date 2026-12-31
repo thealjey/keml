@@ -1,3 +1,5 @@
+import { map } from "./call.mts";
+
 const parser = new DOMParser();
 
 /**
@@ -8,3 +10,5 @@ const parser = new DOMParser();
  */
 export const parseHTML = (html: string) =>
   parser.parseFromString(html, "text/html");
+
+export const parseResults = map(parseHTML);

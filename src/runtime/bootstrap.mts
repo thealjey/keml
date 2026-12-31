@@ -1,5 +1,6 @@
 import {
   MutationType,
+  createBroadcastChannel,
   markStateRefDirty,
   setOnDragEnter,
   setOnDragStart,
@@ -21,15 +22,9 @@ import { mutationObserver } from "./mutationObserver.mts";
 import { traverseAttributes } from "./traverseAttributes.mts";
 
 /**
- * Initializes the KEML runtime for the current document.
- *
- * Processes the existing document, starts observing DOM mutations, and
- * registers the event listeners needed to keep runtime state synchronized
- * with user interactions and browser navigation.
- *
- * Initializes the timezone cookie, configures delegated event handling,
- * and schedules the initial render. Stops managed SSE connections before
- * the document unloads.
+ * Initializes KEML by registering event handlers, defining state properties,
+ * processing the initial document, observing DOM mutations, creating the
+ * broadcast channel, and starting the render cycle.
  */
 export const bootstrap = () => {
   cookieStore
@@ -58,6 +53,8 @@ export const bootstrap = () => {
     childList: true,
     subtree: true,
   });
+
+  createBroadcastChannel();
 
   document.addEventListener("change", markStateRefDirty, true);
   document.addEventListener("input", markStateRefDirty, true);

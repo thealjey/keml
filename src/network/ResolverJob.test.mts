@@ -2,15 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
-  parseHTML: vi.fn(),
   readDelimited: vi.fn(),
-  K_Request: vi.fn(),
-  requestAbort: vi.fn(),
+  abort: vi.fn(),
 }));
 
 vi.mock("../util/log.mts", () => ({ log: mocks.log }));
-
-vi.mock("../util/parseHTML.mts", () => ({ parseHTML: mocks.parseHTML }));
 
 vi.mock("../util/readDelimited.mts", () => ({
   readDelimited: mocks.readDelimited,
@@ -18,315 +14,256 @@ vi.mock("../util/readDelimited.mts", () => ({
 
 vi.mock("./K_Request.mts", () => ({
   K_Request: class {
-    constructor(url: unknown) {
-      mocks.K_Request(url);
-      return { abort: mocks.requestAbort };
-    }
+    abort = mocks.abort;
   },
 }));
 
-vi.mock("./K_URL.mts", () => ({ K_URL: class {} }));
-
 import { ResolverJob } from "./ResolverJob.mts";
 
-const createURL = (resolver = vi.fn()) => ({
-  el: document.createElement("div"),
-  resolver,
-});
+function createJob(resolver = vi.fn()) {
+  const el = document.createElement("div");
+  const url = { el, resolver } as any;
+  const onUpdate = vi.fn();
 
-const createJob = (url = createURL(), onUpdate = vi.fn()) => ({
-  job: new ResolverJob(url as any, onUpdate),
-  url,
-  onUpdate,
-});
+  return { job: new ResolverJob(url, onUpdate), el, url, resolver, onUpdate };
+}
 
-const response = (status = 200) => ({ status }) as Response;
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
 
-beforeEach(() => {
-  vi.clearAllMocks();
+  const promise = new Promise<T>(r => {
+    resolve = r;
+  });
 
-  mocks.parseHTML.mockImplementation((message: string) => ({ message }));
-
-  mocks.readDelimited.mockImplementation(async function* () {});
-});
+  return { promise, resolve };
+}
 
 describe("ResolverJob", () => {
-  it("initializes its request, element, and observable state", () => {
-    const url = createURL();
-    const onUpdate = vi.fn();
-    const { job } = createJob(url, onUpdate);
+  beforeEach(() => {
+    vi.resetAllMocks();
 
-    expect(mocks.K_Request).toHaveBeenCalledOnce();
-    expect(mocks.K_Request).toHaveBeenCalledWith(url);
-    expect(job.req).toEqual({ abort: mocks.requestAbort });
-    expect(job.el).toBe(url.el);
-    expect(job.onUpdate).toBe(onUpdate);
-    expect(job.isLoading).toBe(false);
-    expect(job.isTimeout).toBe(false);
-    expect(job.docs).toEqual([]);
-    expect(job.error).toBeUndefined();
-    expect(job.status).toBeUndefined();
-  });
-});
-
-describe("ResolverJob.consume", () => {
-  it("returns all available documents and clears them", () => {
-    const { job } = createJob();
-    const docs = [{}, {}] as Document[];
-
-    job.docs = docs;
-
-    expect(job.consume()).toBe(docs);
-    expect(job.docs).toEqual([]);
-    expect(job.consume()).toEqual([]);
-  });
-});
-
-describe("ResolverJob.isFailure", () => {
-  it("returns false when there is no failure state", () => {
-    const { job } = createJob();
-
-    expect(job.isFailure).toBe(false);
+    mocks.readDelimited.mockImplementation(async function* () {});
   });
 
-  it("returns true when an error exists", () => {
-    const { job } = createJob();
+  describe("initial state", () => {
+    it("initializes with empty results and no failure", () => {
+      const { job } = createJob();
 
-    job.error = new Error("failed");
-
-    expect(job.isFailure).toBe(true);
+      expect(job.isLoading).toBe(false);
+      expect(job.isTimeout).toBe(false);
+      expect(job.results).toEqual([]);
+      expect(job.error).toBeUndefined();
+      expect(job.status).toBeUndefined();
+      expect(job.isFailure).toBe(false);
+    });
   });
 
-  it("returns true when the HTTP status is unsuccessful", () => {
-    const { job } = createJob();
+  describe("consume", () => {
+    it("returns available results and clears them", () => {
+      const { job } = createJob();
 
-    job.status = 400;
+      job.results = ["first", "second"];
 
-    expect(job.isFailure).toBe(true);
+      expect(job.consume()).toEqual(["first", "second"]);
+      expect(job.results).toEqual([]);
+      expect(job.consume()).toEqual([]);
+    });
   });
 
-  it("returns false when the HTTP status is successful", () => {
-    const { job } = createJob();
+  describe("successful requests", () => {
+    it("updates loading state and reports the response status", async () => {
+      const resolver = vi.fn().mockResolvedValue({ status: 200 });
+      const { job, onUpdate } = createJob(resolver);
 
-    job.status = 399;
+      await job.start();
 
-    expect(job.isFailure).toBe(false);
-  });
+      expect(resolver).toHaveBeenCalledOnce();
+      expect(resolver).toHaveBeenCalledWith(job.req);
+      expect(job.status).toBe(200);
+      expect(job.isLoading).toBe(false);
+      expect(job.isFailure).toBe(false);
 
-  it("returns false when the status is null", () => {
-    const { job } = createJob();
-
-    job.status = null as any;
-
-    expect(job.isFailure).toBe(false);
-  });
-
-  it("returns true when the request timed out", () => {
-    const { job } = createJob();
-
-    job.isTimeout = true;
-
-    expect(job.isFailure).toBe(true);
-  });
-});
-
-describe("ResolverJob.start", () => {
-  it("resolves the response and updates the status", async () => {
-    const res = response(201);
-    const resolver = vi.fn().mockResolvedValue(res);
-    const { job, url, onUpdate } = createJob(createURL(resolver));
-
-    await job.start();
-
-    expect(resolver).toHaveBeenCalledWith(job.req);
-    expect(job.status).toBe(201);
-    expect(job.isLoading).toBe(false);
-    expect(job.isTimeout).toBe(false);
-    expect(onUpdate).toHaveBeenCalledTimes(3);
-    expect(mocks.readDelimited).toHaveBeenCalledWith(res, /<!--\s*keml\s*-->/i);
-    expect(url.resolver).toBe(resolver);
-  });
-
-  it("sets loading state and clears previous results before starting", async () => {
-    const resolver = vi.fn().mockResolvedValue(response());
-    const { job, onUpdate } = createJob(createURL(resolver));
-
-    job.isTimeout = true;
-    job.error = new Error("previous error");
-    job.status = 500;
-
-    let stateAtFirstUpdate: unknown;
-
-    onUpdate.mockImplementationOnce(() => {
-      stateAtFirstUpdate = {
-        isLoading: job.isLoading,
-        isTimeout: job.isTimeout,
-        error: job.error,
-        status: job.status,
-      };
+      expect(onUpdate).toHaveBeenCalledTimes(3);
     });
 
-    await job.start();
+    it("makes streamed results available incrementally", async () => {
+      const firstChunk = deferred();
+      const continueStream = deferred();
 
-    expect(stateAtFirstUpdate).toEqual({
-      isLoading: true,
-      isTimeout: false,
-      error: undefined,
-      status: undefined,
-    });
-    expect(job.status).toBe(200);
-    expect(job.error).toBeUndefined();
-  });
+      mocks.readDelimited.mockImplementation(async function* () {
+        yield ["first", "second"];
+        firstChunk.resolve();
 
-  it("parses received messages and notifies after each nonempty batch", async () => {
-    const firstDoc = { message: "first" };
-    const secondDoc = { message: "second" };
+        await continueStream.promise;
 
-    mocks.parseHTML
-      .mockReturnValueOnce(firstDoc)
-      .mockReturnValueOnce(secondDoc);
+        yield ["third"];
+      });
 
-    mocks.readDelimited.mockImplementation(async function* () {
-      yield ["<p>first</p>"];
-      yield [];
-      yield ["<p>second</p>"];
-    });
+      const { job, onUpdate } = createJob(
+        vi.fn().mockResolvedValue({ status: 200 }),
+      );
 
-    const { job, onUpdate } = createJob(
-      createURL(vi.fn().mockResolvedValue(response())),
-    );
+      const pending = job.start();
 
-    await job.start();
+      await firstChunk.promise;
 
-    expect(mocks.parseHTML).toHaveBeenCalledTimes(2);
-    expect(mocks.parseHTML).toHaveBeenNthCalledWith(1, "<p>first</p>");
-    expect(mocks.parseHTML).toHaveBeenNthCalledWith(2, "<p>second</p>");
-    expect(job.docs).toEqual([firstDoc, secondDoc]);
-    expect(onUpdate).toHaveBeenCalledTimes(5);
-  });
+      expect(job.isLoading).toBe(true);
+      expect(job.results).toEqual(["first", "second"]);
+      expect(onUpdate).toHaveBeenCalledTimes(3);
 
-  it("does not notify for empty message batches", async () => {
-    mocks.readDelimited.mockImplementation(async function* () {
-      yield [];
-      yield [];
+      expect(job.consume()).toEqual(["first", "second"]);
+      expect(job.results).toEqual([]);
+
+      continueStream.resolve();
+      await pending;
+
+      expect(job.results).toEqual(["third"]);
+      expect(job.isLoading).toBe(false);
+      expect(onUpdate).toHaveBeenCalledTimes(5);
     });
 
-    const { job, onUpdate } = createJob(
-      createURL(vi.fn().mockResolvedValue(response())),
-    );
+    it("does not notify when an empty chunk arrives", async () => {
+      mocks.readDelimited.mockImplementation(async function* () {
+        yield [];
+        yield ["document"];
+        yield [];
+      });
 
-    await job.start();
+      const { job, onUpdate } = createJob(
+        vi.fn().mockResolvedValue({ status: 200 }),
+      );
 
-    expect(mocks.parseHTML).not.toHaveBeenCalled();
-    expect(onUpdate).toHaveBeenCalledTimes(3);
+      await job.start();
+
+      expect(job.results).toEqual(["document"]);
+      expect(onUpdate).toHaveBeenCalledTimes(4);
+    });
   });
 
-  it("logs an ordinary resolver error and stores it", async () => {
-    const error = new Error("resolver failed");
-    const resolver = vi.fn().mockRejectedValue(error);
-    const { job, onUpdate, url } = createJob(createURL(resolver));
+  describe("HTTP failures", () => {
+    it.each([400, 404, 500])("reports status %i as a failure", async status => {
+      const { job } = createJob(vi.fn().mockResolvedValue({ status }));
 
-    await job.start();
+      await job.start();
 
-    expect(mocks.log).toHaveBeenCalledOnce();
-    expect(mocks.log).toHaveBeenCalledWith(url.el, "resolver error", error);
-    expect(job.error).toBe(error);
-    expect(job.isTimeout).toBe(false);
-    expect(job.isFailure).toBe(true);
-    expect(job.isLoading).toBe(false);
-    expect(onUpdate).toHaveBeenCalledTimes(2);
-  });
-
-  it("handles AbortError without logging or recording a failure", async () => {
-    const error = new DOMException("Abort", "AbortError");
-    const resolver = vi.fn().mockRejectedValue(error);
-    const { job, onUpdate } = createJob(createURL(resolver));
-
-    await job.start();
-
-    expect(mocks.log).not.toHaveBeenCalled();
-    expect(job.error).toBeUndefined();
-    expect(job.isTimeout).toBe(false);
-    expect(job.isFailure).toBe(false);
-    expect(job.isLoading).toBe(false);
-    expect(mocks.requestAbort).not.toHaveBeenCalled();
-    expect(onUpdate).toHaveBeenCalledTimes(2);
-  });
-
-  it("handles TimeoutError by marking timeout and aborting the request", async () => {
-    const error = new DOMException("Timeout", "TimeoutError");
-    const resolver = vi.fn().mockRejectedValue(error);
-    const { job, onUpdate } = createJob(createURL(resolver));
-
-    await job.start();
-
-    expect(job.isTimeout).toBe(true);
-    expect(job.isFailure).toBe(true);
-    expect(job.error).toBeUndefined();
-    expect(mocks.requestAbort).toHaveBeenCalledOnce();
-    expect(mocks.log).not.toHaveBeenCalled();
-    expect(job.isLoading).toBe(false);
-    expect(onUpdate).toHaveBeenCalledTimes(2);
-  });
-
-  it("logs errors thrown while processing the response stream", async () => {
-    const error = new Error("stream failed");
-
-    mocks.readDelimited.mockImplementation(async function* () {
-      throw error;
+      expect(job.status).toBe(status);
+      expect(job.isFailure).toBe(true);
+      expect(job.error).toBeUndefined();
     });
 
-    const { job, url, onUpdate } = createJob(
-      createURL(vi.fn().mockResolvedValue(response())),
-    );
+    it("does not treat successful status codes as failures", async () => {
+      const { job } = createJob(vi.fn().mockResolvedValue({ status: 399 }));
 
-    await job.start();
+      await job.start();
 
-    expect(mocks.log).toHaveBeenCalledWith(url.el, "resolver error", error);
-    expect(job.error).toBe(error);
-    expect(job.isFailure).toBe(true);
-    expect(job.isLoading).toBe(false);
-    expect(onUpdate).toHaveBeenCalledTimes(3);
+      expect(job.isFailure).toBe(false);
+    });
   });
 
-  it("keeps documents received before a stream error", async () => {
-    const doc = { message: "received" };
-    const error = new Error("stream failed");
+  describe("resolver errors", () => {
+    it("exposes the error and logs the failure", async () => {
+      const error = new Error("Network error");
+      const { job, el, onUpdate } = createJob(vi.fn().mockRejectedValue(error));
 
-    mocks.parseHTML.mockReturnValue(doc);
-    mocks.readDelimited.mockImplementation(async function* () {
-      yield ["<p>received</p>"];
-      throw error;
+      await job.start();
+
+      expect(job.error).toBe(error);
+      expect(job.isFailure).toBe(true);
+      expect(job.isLoading).toBe(false);
+      expect(job.status).toBeUndefined();
+
+      expect(mocks.log).toHaveBeenCalledOnce();
+      expect(mocks.log).toHaveBeenCalledWith(el, "resolver error", error);
+
+      expect(onUpdate).toHaveBeenCalledTimes(2);
     });
 
-    const { job } = createJob(createURL(vi.fn().mockResolvedValue(response())));
+    it("does not report an AbortError as a failure", async () => {
+      const error = new Error("Aborted");
+      error.name = "AbortError";
 
-    await job.start();
+      const { job } = createJob(vi.fn().mockRejectedValue(error));
 
-    expect(job.docs).toEqual([doc]);
-    expect(job.error).toBe(error);
+      await job.start();
+
+      expect(job.error).toBeUndefined();
+      expect(job.isFailure).toBe(false);
+      expect(job.isLoading).toBe(false);
+      expect(mocks.log).not.toHaveBeenCalled();
+    });
   });
 
-  it("finishes loading after an unsuccessful HTTP response", async () => {
-    const { job, onUpdate } = createJob(
-      createURL(vi.fn().mockResolvedValue(response(404))),
-    );
+  describe("timeouts", () => {
+    it("reports a timeout and aborts the request", async () => {
+      const error = new Error("Timed out");
+      error.name = "TimeoutError";
 
-    await job.start();
+      const { job, onUpdate } = createJob(vi.fn().mockRejectedValue(error));
 
-    expect(job.status).toBe(404);
-    expect(job.isFailure).toBe(true);
-    expect(job.isLoading).toBe(false);
-    expect(onUpdate).toHaveBeenCalledTimes(3);
+      await job.start();
+
+      expect(job.isTimeout).toBe(true);
+      expect(job.isFailure).toBe(true);
+      expect(job.isLoading).toBe(false);
+      expect(mocks.abort).toHaveBeenCalledOnce();
+      expect(mocks.log).not.toHaveBeenCalled();
+
+      expect(onUpdate).toHaveBeenCalledTimes(2);
+    });
   });
-});
 
-describe("ResolverJob.abort", () => {
-  it("aborts the request", () => {
-    const { job } = createJob();
+  describe("abort", () => {
+    it("aborts the request", () => {
+      const { job } = createJob();
 
-    job.abort();
+      job.abort();
 
-    expect(mocks.requestAbort).toHaveBeenCalledOnce();
+      expect(mocks.abort).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("recovery", () => {
+    it("resets previous failure state when starting another request", async () => {
+      const resolver = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Network error"))
+        .mockResolvedValueOnce({ status: 200 });
+
+      const { job } = createJob(resolver);
+
+      await job.start();
+
+      expect(job.isFailure).toBe(true);
+      expect(job.error).toBeInstanceOf(Error);
+
+      await job.start();
+
+      expect(job.isLoading).toBe(false);
+      expect(job.isTimeout).toBe(false);
+      expect(job.error).toBeUndefined();
+      expect(job.status).toBe(200);
+      expect(job.isFailure).toBe(false);
+    });
+
+    it("resets a previous timeout when starting another request", async () => {
+      const timeout = new Error("Timed out");
+      timeout.name = "TimeoutError";
+
+      const resolver = vi
+        .fn()
+        .mockRejectedValueOnce(timeout)
+        .mockResolvedValueOnce({ status: 200 });
+
+      const { job } = createJob(resolver);
+
+      await job.start();
+
+      expect(job.isTimeout).toBe(true);
+
+      await job.start();
+
+      expect(job.isTimeout).toBe(false);
+      expect(job.isFailure).toBe(false);
+    });
   });
 });

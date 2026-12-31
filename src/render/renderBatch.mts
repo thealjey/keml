@@ -1,23 +1,16 @@
-import { attribute } from "../util/attribute.mts";
-import { patchers } from "./patchers.mts";
+import { patch } from "./patchers.mts";
 import { addTransition } from "./transition.mts";
 
 /**
  * Applies a batch of DOM updates to their target elements.
  *
- * Selects the patching operation specified by each element's `position`
- * attribute, defaulting to `replaceChildren` when the value is absent or
- * unrecognized.
+ * Queues updates for view transitions when applicable, otherwise applies
+ * them immediately.
  *
- * Applies the update through the transition system when applicable, otherwise
- * patches the element immediately.
+ * @param batch The elements and nodes to update.
  */
 export const renderBatch = (batch: [Element, Node[]][]) => {
   for (const [el, nodes] of batch) {
-    const position = attribute(el, "position")?.value;
-    const patcher =
-      patchers[position as keyof typeof patchers] ?? patchers.replaceChildren;
-
-    addTransition(patcher, el, nodes) || patcher(el, nodes);
+    addTransition(el, nodes) || patch(el, nodes);
   }
 };

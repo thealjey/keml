@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   attribute: vi.fn(),
   hasToken: vi.fn(),
   log: vi.fn(),
+  parseResults: vi.fn(),
   selectNodes: vi.fn(),
 }));
 
@@ -16,6 +17,8 @@ vi.mock("../util/hasToken.mts", () => ({ hasToken: mocks.hasToken }));
 
 vi.mock("../util/log.mts", () => ({ log: mocks.log }));
 
+vi.mock("../util/parseHTML.mts", () => ({ parseResults: mocks.parseResults }));
+
 vi.mock("./selectNodes.mts", () => ({ selectNodes: mocks.selectNodes }));
 
 import { resolveRenderBatch } from "./resolveRenderBatch.mts";
@@ -24,214 +27,173 @@ describe("resolveRenderBatch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.renderElements.length = 0;
-    mocks.attribute.mockReturnValue(null);
+    mocks.attribute.mockReturnValue(undefined);
     mocks.hasToken.mockReturnValue(false);
+    mocks.parseResults.mockReturnValue([]);
     mocks.selectNodes.mockReturnValue([]);
   });
 
-  it("returns an empty batch when there are no render elements", () => {
+  it("parses the supplied results", () => {
+    const results = ["result"];
+    const cache = new Set<Node>();
+
+    resolveRenderBatch({ actions: [], results } as any as RenderResults, cache);
+
+    expect(mocks.parseResults).toHaveBeenCalledExactlyOnceWith(results);
+  });
+
+  it("skips elements whose render attribute does not match an action", () => {
     const el = document.createElement("div");
+    const results = [document.implementation.createHTMLDocument()];
     const cache = new Set<Node>();
 
-    const result = resolveRenderBatch(
-      { el, isFailure: false, docs: [document] } as any,
+    mocks.renderElements.push(el);
+    mocks.attribute.mockReturnValue({ value: "update" });
+    mocks.parseResults.mockReturnValue(results);
+    mocks.hasToken.mockReturnValue(false);
+
+    const batch = resolveRenderBatch(
+      { actions: ["other"], results: [] } as any as RenderResults,
       cache,
     );
 
-    expect(result).toEqual([]);
-    expect(mocks.hasToken).not.toHaveBeenCalled();
+    expect(mocks.hasToken).toHaveBeenCalledExactlyOnceWith(["other"], "update");
     expect(mocks.selectNodes).not.toHaveBeenCalled();
+    expect(mocks.log).not.toHaveBeenCalled();
+    expect(batch).toEqual([]);
   });
 
-  it("matches success actions and selects nodes from each document", () => {
-    const source = document.createElement("form");
-    const firstRender = document.createElement("div");
-    const secondRender = document.createElement("section");
-    const firstDoc = document.implementation.createHTMLDocument("first");
-    const secondDoc = document.implementation.createHTMLDocument("second");
-    const cache = new Set<Node>();
-    const firstNodes = [document.createElement("p")];
-    const secondNodes = [document.createElement("span")];
-
-    mocks.renderElements.push(firstRender, secondRender);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "success") return { value: "save" };
-      if (el === source && name === "result") return { value: "update" };
-      if (el === firstRender && name === "render") return { value: "save" };
-      if (el === firstRender && name === "select") return { value: "//p" };
-      if (el === secondRender && name === "render") return { value: "update" };
-      if (el === secondRender && name === "select") return { value: "//span" };
-      return null;
-    });
-    mocks.hasToken.mockImplementation((actions, token) =>
-      actions.includes(token),
-    );
-    mocks.selectNodes.mockImplementation((doc, select) => {
-      if (doc === firstDoc && select === "//p") return firstNodes;
-      if (doc === secondDoc && select === "//p") return secondNodes;
-      if (doc === firstDoc && select === "//span") return firstNodes;
-      if (doc === secondDoc && select === "//span") return secondNodes;
-      return [];
-    });
-
-    const result = resolveRenderBatch(
-      { el: source, isFailure: false, docs: [firstDoc, secondDoc] } as any,
-      cache,
-    );
-
-    expect(mocks.hasToken).toHaveBeenCalledWith("save update", "save");
-    expect(mocks.hasToken).toHaveBeenCalledWith("save update", "update");
-    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
-      1,
-      firstDoc,
-      "//p",
-      cache,
-    );
-    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
-      2,
-      secondDoc,
-      "//p",
-      cache,
-    );
-    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
-      3,
-      firstDoc,
-      "//span",
-      cache,
-    );
-    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
-      4,
-      secondDoc,
-      "//span",
-      cache,
-    );
-    expect(result).toEqual([
-      [firstRender, firstNodes],
-      [firstRender, secondNodes],
-      [secondRender, firstNodes],
-      [secondRender, secondNodes],
-    ]);
-    expect(mocks.log).toHaveBeenCalledTimes(4);
-  });
-
-  it("uses failure actions instead of success actions when the operation failed", () => {
-    const source = document.createElement("form");
-    const renderEl = document.createElement("div");
+  it("selects the default path for matching elements without a select attribute", () => {
+    const el = document.createElement("div");
     const doc = document.implementation.createHTMLDocument();
-    const nodes = [document.createElement("p")];
+    const nodes = [document.createTextNode("content")];
+    const cache = new Set<Node>();
 
-    mocks.renderElements.push(renderEl);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "failure") return { value: "recover" };
-      if (el === source && name === "success") return { value: "save" };
-      if (el === renderEl && name === "render") return { value: "recover" };
-      return null;
-    });
+    mocks.renderElements.push(el);
+    mocks.attribute.mockImplementation((_el, name) =>
+      name === "render" ? { value: "update" } : undefined,
+    );
     mocks.hasToken.mockReturnValue(true);
+    mocks.parseResults.mockReturnValue([doc]);
     mocks.selectNodes.mockReturnValue(nodes);
 
-    const result = resolveRenderBatch(
-      { el: source, isFailure: true, docs: [doc] } as any,
-      new Set(),
-    );
-
-    expect(mocks.attribute).toHaveBeenCalledWith(source, "failure");
-    expect(mocks.attribute).not.toHaveBeenCalledWith(source, "success");
-    expect(result).toEqual([[renderEl, nodes]]);
-  });
-
-  it("uses the default selector when select is absent", () => {
-    const source = document.createElement("form");
-    const renderEl = document.createElement("div");
-    const doc = document.implementation.createHTMLDocument();
-    const cache = new Set<Node>();
-
-    mocks.renderElements.push(renderEl);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "success") return { value: "save" };
-      if (el === renderEl && name === "render") return { value: "save" };
-      return null;
-    });
-    mocks.hasToken.mockReturnValue(true);
-
-    resolveRenderBatch(
-      { el: source, isFailure: false, docs: [doc] } as any,
+    const batch = resolveRenderBatch(
+      { actions: ["update"], results: [] } as any as RenderResults,
       cache,
     );
 
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "render");
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "select");
+    expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
+      el,
+      "select/result",
+      "/html/body/node()",
+      doc,
+    );
     expect(mocks.selectNodes).toHaveBeenCalledExactlyOnceWith(
       doc,
       "/html/body/node()",
       cache,
     );
+    expect(batch).toEqual([[el, nodes]]);
   });
 
-  it("does not select nodes when no render action matches", () => {
-    const source = document.createElement("form");
-    const renderEl = document.createElement("div");
+  it("uses the element's select attribute when specified", () => {
+    const el = document.createElement("div");
+    const doc = document.implementation.createHTMLDocument();
+    const nodes = [document.createElement("span")];
+    const cache = new Set<Node>();
 
-    mocks.renderElements.push(renderEl);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "success") return { value: "save" };
-      if (el === source && name === "result") return { value: "update" };
-      if (el === renderEl && name === "render") return { value: "other" };
-      return null;
-    });
-    mocks.hasToken.mockReturnValue(false);
-
-    const result = resolveRenderBatch(
-      { el: source, isFailure: false, docs: [document] } as any,
-      new Set(),
-    );
-
-    expect(result).toEqual([]);
-    expect(mocks.selectNodes).not.toHaveBeenCalled();
-    expect(mocks.log).not.toHaveBeenCalled();
-  });
-
-  it("does not select nodes when there are no documents", () => {
-    const source = document.createElement("form");
-    const renderEl = document.createElement("div");
-
-    mocks.renderElements.push(renderEl);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "success") return { value: "save" };
-      if (el === renderEl && name === "render") return { value: "save" };
-      return null;
+    mocks.renderElements.push(el);
+    mocks.attribute.mockImplementation((_el, name) => {
+      if (name === "render") return { value: "update" };
+      if (name === "select") return { value: "//span" };
+      return undefined;
     });
     mocks.hasToken.mockReturnValue(true);
+    mocks.parseResults.mockReturnValue([doc]);
+    mocks.selectNodes.mockReturnValue(nodes);
 
-    const result = resolveRenderBatch(
-      { el: source, isFailure: false, docs: [] } as any,
-      new Set(),
+    const batch = resolveRenderBatch(
+      { actions: ["update"], results: [] } as any as RenderResults,
+      cache,
     );
 
-    expect(result).toEqual([]);
-    expect(mocks.hasToken).toHaveBeenCalledOnce();
-    expect(mocks.selectNodes).not.toHaveBeenCalled();
-    expect(mocks.log).not.toHaveBeenCalled();
+    expect(mocks.selectNodes).toHaveBeenCalledExactlyOnceWith(
+      doc,
+      "//span",
+      cache,
+    );
+    expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
+      el,
+      "select/result",
+      "//span",
+      doc,
+    );
+    expect(batch).toEqual([[el, nodes]]);
   });
 
-  it("passes the same cache to every selection", () => {
-    const source = document.createElement("form");
+  it("creates an update for each document", () => {
+    const el = document.createElement("div");
+    const firstDoc = document.implementation.createHTMLDocument();
+    const secondDoc = document.implementation.createHTMLDocument();
+    const firstNodes = [document.createTextNode("first")];
+    const secondNodes = [document.createTextNode("second")];
+    const cache = new Set<Node>();
+
+    mocks.renderElements.push(el);
+    mocks.attribute.mockImplementation((_el, name) =>
+      name === "render" ? { value: "update" } : undefined,
+    );
+    mocks.hasToken.mockReturnValue(true);
+    mocks.parseResults.mockReturnValue([firstDoc, secondDoc]);
+    mocks.selectNodes
+      .mockReturnValueOnce(firstNodes)
+      .mockReturnValueOnce(secondNodes);
+
+    const batch = resolveRenderBatch(
+      { actions: ["update"], results: [] } as any as RenderResults,
+      cache,
+    );
+
+    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
+      1,
+      firstDoc,
+      "/html/body/node()",
+      cache,
+    );
+    expect(mocks.selectNodes).toHaveBeenNthCalledWith(
+      2,
+      secondDoc,
+      "/html/body/node()",
+      cache,
+    );
+    expect(batch).toEqual([
+      [el, firstNodes],
+      [el, secondNodes],
+    ]);
+  });
+
+  it("uses the same cache for every selected element and document", () => {
     const first = document.createElement("div");
-    const second = document.createElement("div");
-    const docs = [
-      document.implementation.createHTMLDocument("first"),
-      document.implementation.createHTMLDocument("second"),
-    ];
+    const second = document.createElement("section");
+    const firstDoc = document.implementation.createHTMLDocument();
+    const secondDoc = document.implementation.createHTMLDocument();
     const cache = new Set<Node>();
 
     mocks.renderElements.push(first, second);
-    mocks.attribute.mockImplementation((el, name) => {
-      if (el === source && name === "success") return { value: "save" };
-      if (el === first && name === "render") return { value: "save" };
-      if (el === second && name === "render") return { value: "save" };
-      return null;
-    });
+    mocks.attribute.mockImplementation((el, name) =>
+      name === "render" ?
+        { value: el === first ? "first" : "second" }
+      : undefined,
+    );
     mocks.hasToken.mockReturnValue(true);
+    mocks.parseResults.mockReturnValue([firstDoc, secondDoc]);
 
-    resolveRenderBatch({ el: source, isFailure: false, docs } as any, cache);
+    resolveRenderBatch(
+      { actions: ["first", "second"], results: [] } as any as RenderResults,
+      cache,
+    );
 
     expect(mocks.selectNodes).toHaveBeenCalledTimes(4);
     for (const call of mocks.selectNodes.mock.calls) {

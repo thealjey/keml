@@ -96,17 +96,17 @@ export class ResolverQueue {
         isFailure,
         isTimeout,
         isLoading,
-        docs,
+        results,
         multiplex = this.multiplex;
       i < this.size;
       ++i
     ) {
       job = this.jobs[i]!;
       ({ isFailure, isTimeout, isLoading } = job);
-      docs = job.consume();
+      results = job.consume();
 
-      (docs.length || !isLoading) &&
-        pushRenderPayload({ el: this.el, isFailure, isTimeout, docs });
+      (results.length || !isLoading) &&
+        pushRenderPayload({ el: this.el, isFailure, isTimeout, results });
 
       if (!isLoading) {
         this.remove(i--);

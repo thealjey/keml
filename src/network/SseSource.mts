@@ -1,4 +1,3 @@
-import { parseHTML } from "../util/parseHTML.mts";
 import { K_URL } from "./K_URL.mts";
 import { ResolverSource } from "./ResolverSource.mts";
 
@@ -21,7 +20,7 @@ export class SseSource extends Set<string> {
     private readonly onMessage: (
       source: SseSource,
       type: string,
-      data: Document,
+      data: string,
     ) => void,
     events: Set<string>,
   ) {
@@ -51,7 +50,7 @@ export class SseSource extends Set<string> {
   };
 
   private handleMessage = ({ type, data }: MessageEvent) =>
-    this.onMessage(this, type, parseHTML(data));
+    this.onMessage(this, type, data);
 
   private open() {
     const Source = this.url.isRemote ? EventSource : ResolverSource;

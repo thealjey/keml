@@ -1,438 +1,346 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mocks } = vi.hoisted(() => ({
-  mocks: { parseHTML: vi.fn(), resolverSource: vi.fn(), remoteSource: vi.fn() },
-}));
+const mocks = vi.hoisted(() => ({ resolverInstances: [] as unknown[] }));
 
-vi.mock("../util/parseHTML.mts", () => ({ parseHTML: mocks.parseHTML }));
+vi.mock("./K_URL.mts", () => ({ K_URL: class K_URL {} }));
 
 vi.mock("./ResolverSource.mts", () => ({
-  ResolverSource: class {
-    constructor(...args: unknown[]) {
-      return mocks.resolverSource(...args);
+  ResolverSource: class ResolverSource {
+    readyState = 0;
+    listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+
+    addEventListener = vi.fn(
+      (type: string, listener: EventListenerOrEventListenerObject) => {
+        const listeners = this.listeners.get(type) ?? new Set();
+        listeners.add(listener);
+        this.listeners.set(type, listeners);
+      },
+    );
+
+    removeEventListener = vi.fn(
+      (type: string, listener: EventListenerOrEventListenerObject) => {
+        this.listeners.get(type)?.delete(listener);
+      },
+    );
+
+    close = vi.fn(() => {
+      this.readyState = 2;
+    });
+
+    constructor(
+      public readonly url: unknown,
+      public readonly options: { withCredentials: boolean },
+    ) {
+      mocks.resolverInstances.push(this);
     }
   },
 }));
 
-vi.mock("./K_URL.mts", () => ({ K_URL: class {} }));
-
 import { SseSource } from "./SseSource.mts";
 
-const createConnection = () => {
-  const listeners = new Map<string, Set<EventListener>>();
+type Url = ConstructorParameters<typeof SseSource>[0];
 
-  return {
-    listeners,
-    readyState: 1,
-    addEventListener: vi.fn((event: string, listener: EventListener) => {
-      let registered = listeners.get(event);
+interface Connection {
+  readyState: number;
+  listeners: Map<string, Set<EventListenerOrEventListenerObject>>;
+  addEventListener: ReturnType<typeof vi.fn>;
+  removeEventListener: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
+  url: unknown;
+  options: { withCredentials: boolean };
+}
 
-      if (!registered) {
-        registered = new Set();
-        listeners.set(event, registered);
-      }
+class FakeEventSource {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
+  static instances: FakeEventSource[] = [];
 
-      registered.add(listener);
-    }),
-    removeEventListener: vi.fn((event: string, listener: EventListener) => {
-      listeners.get(event)?.delete(listener);
-    }),
-    close: vi.fn(),
-    dispatch(event: Event) {
-      for (const listener of [...(listeners.get(event.type) ?? [])]) {
-        listener.call(this, event);
-      }
+  readyState = FakeEventSource.OPEN;
+
+  listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+
+  addEventListener = vi.fn(
+    (type: string, listener: EventListenerOrEventListenerObject) => {
+      const listeners = this.listeners.get(type) ?? new Set();
+      listeners.add(listener);
+      this.listeners.set(type, listeners);
     },
-  };
-};
+  );
 
-const createUrl = (isRemote: boolean) => ({ isRemote, href: "/events" }) as any;
+  removeEventListener = vi.fn(
+    (type: string, listener: EventListenerOrEventListenerObject) => {
+      this.listeners.get(type)?.delete(listener);
+    },
+  );
+
+  close = vi.fn(() => {
+    this.readyState = FakeEventSource.CLOSED;
+  });
+
+  constructor(
+    public readonly url: unknown,
+    public readonly options: { withCredentials: boolean },
+  ) {
+    FakeEventSource.instances.push(this);
+  }
+}
+
+function createUrl(isRemote: boolean): Url {
+  return { href: "https://example.test/events", isRemote } as Url;
+}
+
+function createSource(
+  events: Set<string> = new Set(),
+  isRemote = true,
+  withCredentials = false,
+  onMessage = vi.fn(),
+) {
+  const source = new SseSource(
+    createUrl(isRemote),
+    withCredentials,
+    onMessage,
+    events,
+  );
+
+  return { source, onMessage };
+}
+
+function resolverConnections(): Connection[] {
+  return mocks.resolverInstances as Connection[];
+}
+
+function emit(connection: Connection, type: string, event: Event) {
+  for (const listener of connection.listeners.get(type) ?? []) {
+    if (typeof listener === "function") {
+      listener.call(connection, event);
+    } else {
+      listener.handleEvent(event);
+    }
+  }
+}
+
+beforeEach(() => {
+  FakeEventSource.instances = [];
+  mocks.resolverInstances.length = 0;
+  vi.stubGlobal("EventSource", FakeEventSource);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("SseSource", () => {
-  let connections: ReturnType<typeof createConnection>[];
+  it("starts without a connection when there are no subscriptions", () => {
+    const { source } = createSource();
 
-  beforeEach(() => {
-    connections = [];
+    expect(source.size).toBe(0);
+    expect(source).toBeInstanceOf(Set);
+    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(resolverConnections()).toHaveLength(0);
+  });
 
-    mocks.parseHTML.mockReset();
-    mocks.resolverSource.mockReset();
-    mocks.remoteSource.mockReset();
+  it("opens a remote EventSource for initial subscriptions", () => {
+    const { source } = createSource(new Set(["message", "update"]));
 
-    mocks.parseHTML.mockImplementation((data: string) =>
-      document.implementation.createHTMLDocument(data),
+    expect([...source]).toEqual(["message", "update"]);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(resolverConnections()).toHaveLength(0);
+  });
+
+  it("opens a ResolverSource for a local URL", () => {
+    const { source } = createSource(new Set(["message"]), false, true);
+    const [connection] = resolverConnections();
+
+    expect(source.size).toBe(1);
+    expect(connection!.url).toBe(source.url);
+    expect(connection!.options).toEqual({ withCredentials: true });
+  });
+
+  it("passes credentials to a remote EventSource", () => {
+    createSource(new Set(["message"]), true, true);
+
+    expect(FakeEventSource.instances[0]!.options).toEqual({
+      withCredentials: true,
+    });
+  });
+
+  it("opens a connection when the first event is added", () => {
+    const { source } = createSource();
+
+    expect(source.add("message")).toBe(source);
+    expect(source.has("message")).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("does not reopen or register a duplicate event", () => {
+    const { source } = createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
+
+    source.add("message");
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(connection.addEventListener).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds a listener for each new event", () => {
+    const { source } = createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
+
+    source.add("update");
+
+    expect(connection.addEventListener).toHaveBeenCalledWith(
+      "update",
+      expect.any(Function),
+    );
+    expect([...source]).toEqual(["message", "update"]);
+  });
+
+  it("dispatches received messages to the callback", () => {
+    const { source, onMessage } = createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
+
+    emit(
+      connection,
+      "message",
+      new MessageEvent("message", { data: "payload" }),
     );
 
-    mocks.remoteSource.mockImplementation(() => {
-      const connection = createConnection();
-      connections.push(connection);
-      return connection;
-    });
-
-    mocks.resolverSource.mockImplementation(() => {
-      const connection = createConnection();
-      connections.push(connection);
-      return connection;
-    });
-
-    class MockEventSource {
-      static CONNECTING = 0;
-      static OPEN = 1;
-      static CLOSED = 2;
-
-      static readonly instances: unknown[] = [];
-
-      constructor(...args: unknown[]) {
-        MockEventSource.instances.push(args);
-        return mocks.remoteSource(...args);
-      }
-    }
-
-    MockEventSource.instances.length = 0;
-    vi.stubGlobal("EventSource", MockEventSource);
+    expect(onMessage).toHaveBeenCalledWith(source, "message", "payload");
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it("removes an event listener when an event is deleted", () => {
+    const { source } = createSource(new Set(["message", "update"]));
+    const connection = FakeEventSource.instances[0]!;
+    const listener = connection.listeners.get("message")?.values().next().value;
+
+    expect(source.delete("message")).toBe(true);
+    expect(source.has("message")).toBe(false);
+    expect(connection.removeEventListener).toHaveBeenCalledWith(
+      "message",
+      listener,
+    );
+    expect(connection.close).not.toHaveBeenCalled();
   });
 
-  describe("constructor", () => {
-    it("does not open a connection when there are no subscriptions", () => {
-      const source = new SseSource(createUrl(true), false, vi.fn(), new Set());
+  it("returns false when deleting an event that does not exist", () => {
+    const { source } = createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
 
-      expect(source.size).toBe(0);
-      expect(mocks.remoteSource).not.toHaveBeenCalled();
-      expect(mocks.resolverSource).not.toHaveBeenCalled();
-    });
-
-    it("opens one remote connection for the initial subscriptions", () => {
-      const url = createUrl(true);
-      const onMessage = vi.fn();
-
-      const source = new SseSource(
-        url,
-        true,
-        onMessage,
-        new Set(["message", "update"]),
-      );
-
-      expect([...source]).toEqual(["message", "update"]);
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(mocks.remoteSource).toHaveBeenCalledWith(url, {
-        withCredentials: true,
-      });
-      expect(mocks.resolverSource).not.toHaveBeenCalled();
-
-      const connection = connections[0]!;
-      expect(connection.listeners.get("message")?.size).toBe(1);
-      expect(connection.listeners.get("update")?.size).toBe(1);
-      expect(connection.listeners.get("error")?.size).toBe(1);
-    });
-
-    it("opens a resolver-backed connection for a local URL", () => {
-      const url = createUrl(false);
-
-      const source = new SseSource(url, false, vi.fn(), new Set(["message"]));
-
-      expect(source.size).toBe(1);
-      expect(mocks.resolverSource).toHaveBeenCalledOnce();
-      expect(mocks.resolverSource).toHaveBeenCalledWith(url, {
-        withCredentials: false,
-      });
-      expect(mocks.remoteSource).not.toHaveBeenCalled();
-    });
+    expect(source.delete("missing")).toBe(false);
+    expect(connection.removeEventListener).not.toHaveBeenCalled();
+    expect(connection.close).not.toHaveBeenCalled();
   });
 
-  describe("add", () => {
-    it("opens the connection when the first event is added", () => {
-      const url = createUrl(true);
-      const source = new SseSource(url, false, vi.fn(), new Set());
+  it("closes the connection when the last event is deleted", () => {
+    const { source } = createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
 
-      expect(source.add("message")).toBe(source);
-
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(mocks.remoteSource).toHaveBeenCalledWith(url, {
-        withCredentials: false,
-      });
-
-      expect(connections[0]!.listeners.get("message")?.size).toBe(1);
-      expect(connections[0]!.listeners.get("error")?.size).toBe(1);
-    });
-
-    it("registers a listener when adding an event to an open connection", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message"]),
-      );
-
-      source.add("update");
-
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(connections[0]!.listeners.get("update")?.size).toBe(1);
-    });
-
-    it("does not register a duplicate subscription or listener", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message"]),
-      );
-
-      source.add("message");
-
-      expect(source.size).toBe(1);
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(
-        connections[0]!.addEventListener.mock.calls.filter(
-          ([event]) => event === "message",
-        ),
-      ).toHaveLength(1);
-    });
+    expect(source.delete("message")).toBe(true);
+    expect(source.size).toBe(0);
+    expect(connection.close).toHaveBeenCalledOnce();
   });
 
-  describe("delete", () => {
-    it("removes the event listener when a subscription is deleted", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message", "update"]),
-      );
-      const connection = connections[0]!;
+  it("closes the connection and removes all subscriptions when cleared", () => {
+    const { source } = createSource(new Set(["message", "update"]));
+    const connection = FakeEventSource.instances[0]!;
 
-      expect(source.delete("message")).toBe(true);
+    source.clear();
 
-      expect(source.has("message")).toBe(false);
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.close).not.toHaveBeenCalled();
-    });
-
-    it("closes the connection when the last subscription is deleted", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message"]),
-      );
-      const connection = connections[0]!;
-
-      expect(source.delete("message")).toBe(true);
-
-      expect(source.size).toBe(0);
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.listeners.get("error")?.size).toBe(0);
-      expect(connection.close).toHaveBeenCalledOnce();
-    });
-
-    it("does nothing when the event is not subscribed", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message"]),
-      );
-      const connection = connections[0]!;
-
-      expect(source.delete("update")).toBe(false);
-
-      expect(connection.removeEventListener).not.toHaveBeenCalled();
-      expect(connection.close).not.toHaveBeenCalled();
-      expect(source.size).toBe(1);
-    });
+    expect(source.size).toBe(0);
+    expect(connection.close).toHaveBeenCalledOnce();
   });
 
-  describe("clear", () => {
-    it("removes all subscriptions and closes the connection", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message", "update"]),
-      );
-      const connection = connections[0]!;
+  it("does not close an unopened connection when cleared", () => {
+    const { source } = createSource();
 
-      source.clear();
+    source.clear();
 
-      expect(source.size).toBe(0);
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.listeners.get("update")?.size).toBe(0);
-      expect(connection.listeners.get("error")?.size).toBe(0);
-      expect(connection.close).toHaveBeenCalledOnce();
-    });
-
-    it("does not open or close a connection when clearing an empty source", () => {
-      const source = new SseSource(createUrl(true), false, vi.fn(), new Set());
-
-      source.clear();
-
-      expect(source.size).toBe(0);
-      expect(mocks.remoteSource).not.toHaveBeenCalled();
-      expect(mocks.resolverSource).not.toHaveBeenCalled();
-    });
+    expect(source.size).toBe(0);
+    expect(FakeEventSource.instances).toHaveLength(0);
   });
 
-  describe("message handling", () => {
-    it("parses message data and invokes the callback", () => {
-      const onMessage = vi.fn();
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        onMessage,
-        new Set(["update"]),
-      );
-      const data = "<p>updated</p>";
-      const parsed = document.implementation.createHTMLDocument("parsed");
+  it("reconnects when the connection enters the CLOSED state", () => {
+    const { source } = createSource(new Set(["message", "update"]));
+    const original = FakeEventSource.instances[0]!;
 
-      mocks.parseHTML.mockReturnValue(parsed);
+    original.readyState = FakeEventSource.CLOSED;
+    emit(original, "error", new Event("error"));
 
-      connections[0]!.dispatch(new MessageEvent("update", { data }));
+    const connections = FakeEventSource.instances;
 
-      expect(mocks.parseHTML).toHaveBeenCalledOnce();
-      expect(mocks.parseHTML).toHaveBeenCalledWith(data);
-      expect(onMessage).toHaveBeenCalledOnce();
-      expect(onMessage).toHaveBeenCalledWith(source, "update", parsed);
-    });
-
-    it("does not handle events without a registered listener", () => {
-      const onMessage = vi.fn();
-
-      new SseSource(createUrl(true), false, onMessage, new Set(["update"]));
-
-      connections[0]!.dispatch(
-        new MessageEvent("message", { data: "ignored" }),
-      );
-
-      expect(mocks.parseHTML).not.toHaveBeenCalled();
-      expect(onMessage).not.toHaveBeenCalled();
-    });
+    expect(original.close).toHaveBeenCalledOnce();
+    expect(connections).toHaveLength(2);
+    expect(connections[1]!.addEventListener).toHaveBeenCalledWith(
+      "message",
+      expect.any(Function),
+    );
+    expect(connections[1]!.addEventListener).toHaveBeenCalledWith(
+      "update",
+      expect.any(Function),
+    );
+    expect(source.size).toBe(2);
   });
 
-  describe("error handling", () => {
-    it("reopens a closed connection and restores all event listeners", () => {
-      const url = createUrl(true);
+  it("does not reconnect when the connection is not CLOSED", () => {
+    createSource(new Set(["message"]));
+    const connection = FakeEventSource.instances[0]!;
 
-      new SseSource(url, true, vi.fn(), new Set(["message", "update"]));
+    connection.readyState = FakeEventSource.OPEN;
+    emit(connection, "error", new Event("error"));
 
-      const previous = connections[0]!;
-      previous.readyState = EventSource.CLOSED;
-
-      previous.dispatch(new Event("error"));
-
-      expect(previous.close).toHaveBeenCalledOnce();
-      expect(mocks.remoteSource).toHaveBeenCalledTimes(2);
-      expect(mocks.remoteSource).toHaveBeenLastCalledWith(url, {
-        withCredentials: true,
-      });
-
-      const current = connections[1]!;
-      expect(current.listeners.get("message")?.size).toBe(1);
-      expect(current.listeners.get("update")?.size).toBe(1);
-      expect(current.listeners.get("error")?.size).toBe(1);
-    });
-
-    it("does not reopen a connection that is not closed", () => {
-      new SseSource(createUrl(true), false, vi.fn(), new Set(["message"]));
-
-      const connection = connections[0]!;
-      connection.readyState = EventSource.CONNECTING;
-
-      connection.dispatch(new Event("error"));
-
-      expect(connection.close).not.toHaveBeenCalled();
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-    });
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(connection.close).not.toHaveBeenCalled();
   });
 
-  describe("reconcileWith", () => {
-    it("opens a connection when subscriptions change from empty to nonempty", () => {
-      const url = createUrl(true);
-      const source = new SseSource(url, false, vi.fn(), new Set());
+  it("reconciles subscriptions without restarting an active connection", () => {
+    const { source } = createSource(new Set(["message", "obsolete"]));
+    const connection = FakeEventSource.instances[0]!;
 
-      source.reconcileWith(new Set(["message", "update"]));
+    source.reconcileWith(new Set(["message", "update"]));
 
-      expect([...source]).toEqual(["message", "update"]);
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(mocks.remoteSource).toHaveBeenCalledWith(url, {
-        withCredentials: false,
-      });
+    expect([...source]).toEqual(["message", "update"]);
+    expect(connection.close).not.toHaveBeenCalled();
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(connection.removeEventListener).toHaveBeenCalledWith(
+      "obsolete",
+      expect.any(Function),
+    );
+    expect(connection.addEventListener).toHaveBeenCalledWith(
+      "update",
+      expect.any(Function),
+    );
+  });
 
-      expect(connections[0]!.listeners.get("message")?.size).toBe(1);
-      expect(connections[0]!.listeners.get("update")?.size).toBe(1);
-    });
+  it("opens a connection when reconciliation adds the first subscriptions", () => {
+    const { source } = createSource();
 
-    it("closes the connection when subscriptions change to empty", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message", "update"]),
-      );
-      const connection = connections[0]!;
+    source.reconcileWith(new Set(["message", "update"]));
 
-      source.reconcileWith(new Set());
+    expect([...source]).toEqual(["message", "update"]);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
 
-      expect(source.size).toBe(0);
-      expect(connection.close).toHaveBeenCalledOnce();
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.listeners.get("update")?.size).toBe(0);
-      expect(connection.listeners.get("error")?.size).toBe(0);
-    });
+  it("closes the connection when reconciliation removes all subscriptions", () => {
+    const { source } = createSource(new Set(["message", "update"]));
+    const connection = FakeEventSource.instances[0]!;
 
-    it("updates listeners without reopening an existing connection", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message", "update"]),
-      );
-      const connection = connections[0]!;
+    source.reconcileWith(new Set());
 
-      source.reconcileWith(new Set(["update", "custom"]));
+    expect(source.size).toBe(0);
+    expect(connection.close).toHaveBeenCalledOnce();
+  });
 
-      expect([...source]).toEqual(["update", "custom"]);
-      expect(connection.close).not.toHaveBeenCalled();
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.listeners.get("update")?.size).toBe(1);
-      expect(connection.listeners.get("custom")?.size).toBe(1);
-    });
+  it("does not change the connection when subscriptions are unchanged", () => {
+    const { source } = createSource(new Set(["message", "update"]));
+    const connection = FakeEventSource.instances[0]!;
 
-    it("does not restart the connection when all subscriptions are replaced", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message"]),
-      );
-      const connection = connections[0]!;
+    source.reconcileWith(new Set(["message", "update"]));
 
-      source.reconcileWith(new Set(["update"]));
-
-      expect(connection.close).not.toHaveBeenCalled();
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-      expect(connection.listeners.get("message")?.size).toBe(0);
-      expect(connection.listeners.get("update")?.size).toBe(1);
-    });
-
-    it("does not change listeners when subscriptions are identical", () => {
-      const source = new SseSource(
-        createUrl(true),
-        false,
-        vi.fn(),
-        new Set(["message", "update"]),
-      );
-      const connection = connections[0]!;
-      const addCalls = connection.addEventListener.mock.calls.length;
-      const removeCalls = connection.removeEventListener.mock.calls.length;
-
-      source.reconcileWith(new Set(["message", "update"]));
-
-      expect(connection.addEventListener).toHaveBeenCalledTimes(addCalls);
-      expect(connection.removeEventListener).toHaveBeenCalledTimes(removeCalls);
-      expect(connection.close).not.toHaveBeenCalled();
-      expect(mocks.remoteSource).toHaveBeenCalledOnce();
-    });
+    expect([...source]).toEqual(["message", "update"]);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(connection.close).not.toHaveBeenCalled();
+    expect(connection.addEventListener).toHaveBeenCalledTimes(3);
+    expect(connection.removeEventListener).not.toHaveBeenCalled();
   });
 });

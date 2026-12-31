@@ -10,3 +10,4 @@ export const call =
     c[a](...b);
 
 export const forEach = call("forEach");
+export const map = call("map");

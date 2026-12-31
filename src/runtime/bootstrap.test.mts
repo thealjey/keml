@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   setOnDragEnter: vi.fn(),
   setOnDragStart: vi.fn(),
   setOnEvent: vi.fn(),
+  createBroadcastChannel: vi.fn(),
   fireNavigate: vi.fn(),
   onDragEnter: vi.fn(),
   onDragStart: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("../data.mts", () => ({
   setOnDragEnter: mocks.setOnDragEnter,
   setOnDragStart: mocks.setOnDragStart,
   setOnEvent: mocks.setOnEvent,
+  createBroadcastChannel: mocks.createBroadcastChannel,
 }));
 
 vi.mock("../event/fireNavigate.mts", () => ({
@@ -204,6 +206,12 @@ describe("bootstrap", () => {
     } finally {
       addEventListener.mockRestore();
     }
+  });
+
+  it("creates the broadcast channel", () => {
+    bootstrap();
+
+    expect(mocks.createBroadcastChannel).toHaveBeenCalledOnce();
   });
 
   it("schedules the initial render", () => {

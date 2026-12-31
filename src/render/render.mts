@@ -1,11 +1,13 @@
 import {
   attrEventQueue,
+  broadcastQueue,
   clearFocusElement,
   clearNeedsSse,
   clearRefDirty,
   clearStateDirty,
   discoverEvent,
   discoverQueue,
+  getBroadcastChannel,
   getFocusElement,
   getNeedsSse,
   ifElements,
@@ -23,6 +25,7 @@ import { attemptFocus } from "./attemptFocus.mts";
 import { performScroll } from "./performScroll.mts";
 import { renderBatch } from "./renderBatch.mts";
 import { resolveRenderBatch } from "./resolveRenderBatch.mts";
+import { resolveResultActions } from "./resolveResultActions.mts";
 import { resolveStateActions } from "./resolveStateActions.mts";
 import { disableState, enableState } from "./state.mts";
 import { syncReferences } from "./syncReferences.mts";
@@ -45,6 +48,7 @@ const frame = () => {
   let payload: RenderPayload | undefined;
   let nodeCache: Set<Node>;
   let name: string;
+  let message: RenderResults | undefined;
   let attrEventEntry: [Element, string] | undefined;
   let event: Event | undefined;
 
@@ -54,8 +58,18 @@ const frame = () => {
 
   while ((payload = renderQueue.shift())) {
     attribute(payload.el, "once") && attribute(payload.el, "fetch", null);
-    renderBatch(resolveRenderBatch(payload, (nodeCache ??= new Set())));
+    message = {
+      actions: resolveResultActions(payload),
+      results: payload.results,
+    };
+    renderBatch(resolveRenderBatch(message, (nodeCache ??= new Set())));
     fireResult(payload);
+    attribute(payload.el, "broadcast") &&
+      getBroadcastChannel().postMessage(message);
+  }
+
+  while ((message = broadcastQueue.shift())) {
+    renderBatch(resolveRenderBatch(message, (nodeCache ??= new Set())));
   }
 
   startTransition();

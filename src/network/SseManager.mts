@@ -30,24 +30,29 @@ export class SseManager extends Map<string, readonly [SseSource, SseSource]> {
   }
 
   /**
-   * Distributes an incoming document to elements subscribed to the event.
+   * Dispatches an SSE message to elements subscribed to its event type and
+   * matching the source URL and credentials.
    *
-   * A subscription matches when its event name, URL, and credentials mode
-   * match those of the source.
+   * Each matching element receives the message data as a successful render
+   * payload.
+   *
+   * @param source The SSE source that received the message.
+   * @param type The event type of the message.
+   * @param data The message data.
    */
-  onMessage = (source: SseSource, type: string, data: Document) => {
+  onMessage = (source: SseSource, type: string, data: string) => {
     for (const el of sseElements) {
       const url = new K_URL(el);
       const req = new K_Request(url);
 
       this.getEvent(el) === type &&
         url.href === source.url.href &&
-        (req.credentials === "include") === source.withCredentials &&
+        req.withCredentials === source.withCredentials &&
         pushRenderPayload({
           el,
           isFailure: false,
           isTimeout: false,
-          docs: [data],
+          results: [data],
         });
     }
   };

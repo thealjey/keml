@@ -1,11 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mocks } = vi.hoisted(() => ({
-  mocks: {
-    attribute: vi.fn(),
-    findFirstEquivalentNode: vi.fn(),
-    disableState: vi.fn(),
-    equivalents: new Map<Node, [Node, number]>(),
+const mocks = vi.hoisted(() => ({
+  renderEvent: undefined as Event | undefined,
+  attribute: vi.fn(),
+  findFirstEquivalentNode: vi.fn(),
+  disableState: vi.fn(),
+}));
+
+vi.mock("../data.mts", () => ({
+  get renderEvent() {
+    return mocks.renderEvent;
   },
 }));
 
@@ -17,394 +21,382 @@ vi.mock("../util/findFirstEquivalentNode.mts", () => ({
 
 vi.mock("./state.mts", () => ({ disableState: mocks.disableState }));
 
-import { patchers } from "./patchers.mts";
+import { patch, patchers } from "./patchers.mts";
 
-const element = (name = "div") => document.createElement(name);
-
-const text = (value: string) => document.createTextNode(value);
-
-const setEquivalent = (incoming: Node, existing: Node, index: number) => {
-  mocks.equivalents.set(incoming, [existing, index]);
+const createElement = (name: string, text = "") => {
+  const el = document.createElement(name);
+  el.textContent = text;
+  return el;
 };
 
-describe("patchers", () => {
-  beforeEach(() => {
-    mocks.attribute.mockReset();
-    mocks.disableState.mockReset();
-    mocks.findFirstEquivalentNode.mockReset();
-    mocks.equivalents.clear();
+const children = (el: Element) => [...el.childNodes];
 
-    mocks.attribute.mockImplementation(
-      (el: Element, nameOrAttr: string | Attr, value?: string | null) => {
-        if (nameOrAttr instanceof Attr) {
-          if (value === null) {
-            el.removeAttributeNode(nameOrAttr);
-            return null;
-          }
+beforeEach(() => {
+  const event = document.createEvent("Event");
+  event.initEvent("render");
 
-          return el.setAttributeNode(nameOrAttr);
+  mocks.renderEvent = event;
+
+  mocks.attribute.mockReset();
+  mocks.findFirstEquivalentNode.mockReset();
+  mocks.disableState.mockReset();
+
+  mocks.attribute.mockImplementation(
+    (el: Element, what: string | Attr, value?: string | null) => {
+      const name = typeof what === "string" ? what : what.name;
+
+      if (value === null) {
+        el.removeAttribute(name);
+      } else if (value !== undefined) {
+        el.setAttribute(name, value);
+      } else {
+        return el.getAttributeNode(name);
+      }
+    },
+  );
+
+  mocks.findFirstEquivalentNode.mockImplementation(
+    (nodes: NodeList | Node[], node: Node, start = 0) => {
+      for (let i = start; i < nodes.length; ++i) {
+        if (nodes[i]!.nodeName === node.nodeName) {
+          return [nodes[i], i];
         }
+      }
 
-        if (value === undefined) {
-          return el.getAttributeNode(nameOrAttr);
-        }
+      return undefined;
+    },
+  );
+});
 
-        el.setAttribute(nameOrAttr, value as any);
-        return el.getAttributeNode(nameOrAttr);
-      },
-    );
+describe("patchers.after", () => {
+  it("inserts nodes immediately after the reference node", () => {
+    const parent = createElement("div");
+    const reference = createElement("span", "reference");
+    const first = createElement("span", "first");
+    const second = createElement("span", "second");
 
-    mocks.findFirstEquivalentNode.mockImplementation(
-      (_nodes: NodeList | Node[], node: Node) => mocks.equivalents.get(node),
-    );
+    parent.append(reference);
+    patchers.after(reference, [first, second]);
+
+    expect(children(parent)).toEqual([reference, first, second]);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it("does nothing when given no nodes", () => {
+    const parent = createElement("div");
+    const reference = createElement("span");
+
+    parent.append(reference);
+    patchers.after(reference, []);
+
+    expect(children(parent)).toEqual([reference]);
+  });
+});
+
+describe("patchers.append", () => {
+  it("appends nodes to the element", () => {
+    const el = createElement("div");
+    const existing = createElement("span", "existing");
+    const first = createElement("span", "first");
+    const second = createElement("span", "second");
+
+    el.append(existing);
+    patchers.append(el, [first, second]);
+
+    expect(children(el)).toEqual([existing, first, second]);
   });
 
-  describe("after", () => {
-    it("inserts nodes immediately after the reference node", () => {
-      const parent = element();
-      const reference = element("span");
-      const first = element("i");
-      const second = element("b");
+  it("does nothing when given no nodes", () => {
+    const el = createElement("div");
+    const existing = createElement("span");
 
-      parent.append(reference);
+    el.append(existing);
+    patchers.append(el, []);
 
-      patchers.after(reference, [first, second]);
+    expect(children(el)).toEqual([existing]);
+  });
+});
 
-      expect([...parent.childNodes]).toEqual([reference, first, second]);
-    });
+describe("patchers.before", () => {
+  it("inserts nodes immediately before the reference node", () => {
+    const parent = createElement("div");
+    const reference = createElement("span", "reference");
+    const first = createElement("span", "first");
+    const second = createElement("span", "second");
 
-    it("does nothing when given an empty list", () => {
-      const parent = element();
-      const reference = element("span");
+    parent.append(reference);
+    patchers.before(reference, [first, second]);
 
-      parent.append(reference);
-
-      patchers.after(reference, []);
-
-      expect([...parent.childNodes]).toEqual([reference]);
-    });
+    expect(children(parent)).toEqual([first, second, reference]);
   });
 
-  describe("append", () => {
-    it("appends nodes to the element", () => {
-      const parent = element();
-      const first = element("i");
-      const second = text("hello");
+  it("does nothing when given no nodes", () => {
+    const parent = createElement("div");
+    const reference = createElement("span");
 
-      patchers.append(parent, [first, second]);
+    parent.append(reference);
+    patchers.before(reference, []);
 
-      expect([...parent.childNodes]).toEqual([first, second]);
-    });
+    expect(children(parent)).toEqual([reference]);
+  });
+});
 
-    it("does nothing when given an empty list", () => {
-      const parent = element();
+describe("patchers.prepend", () => {
+  it("inserts nodes at the beginning of the element", () => {
+    const el = createElement("div");
+    const existing = createElement("span", "existing");
+    const first = createElement("span", "first");
+    const second = createElement("span", "second");
 
-      patchers.append(parent, []);
+    el.append(existing);
+    patchers.prepend(el, [first, second]);
 
-      expect(parent.childNodes).toHaveLength(0);
-    });
+    expect(children(el)).toEqual([first, second, existing]);
   });
 
-  describe("before", () => {
-    it("inserts nodes immediately before the reference node", () => {
-      const parent = element();
-      const reference = element("span");
-      const first = element("i");
-      const second = element("b");
+  it("does nothing when given no nodes", () => {
+    const el = createElement("div");
+    const existing = createElement("span");
 
-      parent.append(reference);
+    el.append(existing);
+    patchers.prepend(el, []);
 
-      patchers.before(reference, [first, second]);
+    expect(children(el)).toEqual([existing]);
+  });
+});
 
-      expect([...parent.childNodes]).toEqual([first, second, reference]);
-    });
+describe("patchers.replaceWith", () => {
+  it("removes the original node when given no replacement nodes", () => {
+    const parent = createElement("div");
+    const el = createElement("span");
 
-    it("does nothing when given an empty list", () => {
-      const parent = element();
-      const reference = element("span");
+    parent.append(el);
+    patchers.replaceWith(el, []);
 
-      parent.append(reference);
-
-      patchers.before(reference, []);
-
-      expect([...parent.childNodes]).toEqual([reference]);
-    });
+    expect(parent.childNodes).toHaveLength(0);
   });
 
-  describe("prepend", () => {
-    it("inserts nodes at the beginning of the element's children", () => {
-      const parent = element();
-      const existing = element("span");
-      const first = element("i");
-      const second = element("b");
+  it("replaces a node when no equivalent node is found", () => {
+    const parent = createElement("div");
+    const el = createElement("span", "old");
+    const replacement = createElement("p", "new");
 
-      parent.append(existing);
+    parent.append(el);
+    patchers.replaceWith(el, [replacement]);
 
-      patchers.prepend(parent, [first, second]);
-
-      expect([...parent.childNodes]).toEqual([first, second, existing]);
-    });
-
-    it("does nothing when given an empty list", () => {
-      const parent = element();
-      const existing = element("span");
-
-      parent.append(existing);
-
-      patchers.prepend(parent, []);
-
-      expect([...parent.childNodes]).toEqual([existing]);
-    });
+    expect(children(parent)).toEqual([replacement]);
   });
 
-  describe("replaceWith", () => {
-    it("removes the original node when the supplied list is empty", () => {
-      const parent = element();
-      const original = element("span");
+  it("inserts additional nodes around the replacement", () => {
+    const parent = createElement("div");
+    const el = createElement("span");
+    const first = createElement("p", "first");
+    const replacement = createElement("p", "replacement");
+    const last = createElement("p", "last");
 
-      parent.append(original);
+    parent.append(el);
+    patchers.replaceWith(el, [first, replacement, last]);
 
-      patchers.replaceWith(original, []);
-
-      expect(parent.childNodes).toHaveLength(0);
-      expect(original.parentNode).toBeNull();
-    });
-
-    it("replaces the original node when no equivalent node exists", () => {
-      const parent = element();
-      const original = element("span");
-      const replacement = element("p");
-
-      parent.append(original);
-
-      patchers.replaceWith(original, [replacement]);
-
-      expect([...parent.childNodes]).toEqual([replacement]);
-      expect(original.parentNode).toBeNull();
-    });
-
-    it("inserts nodes before the original when an equivalent node is found later", () => {
-      const parent = element();
-      const original = element("span");
-      const first = element("i");
-      const equivalent = element("span");
-      const last = element("b");
-
-      parent.append(original);
-      setEquivalent(original, equivalent, 1);
-
-      patchers.replaceWith(original, [first, equivalent, last]);
-
-      expect([...parent.childNodes]).toEqual([first, original, last]);
-      expect(original.parentNode).toBe(parent);
-      expect(equivalent.parentNode).toBeNull();
-    });
-
-    it("preserves the equivalent node and updates its text content", () => {
-      const parent = element();
-      const original = text("old");
-      const incoming = text("new");
-
-      parent.append(original);
-      setEquivalent(original, incoming, 0);
-
-      patchers.replaceWith(original, [incoming]);
-
-      expect(parent.firstChild).toBe(original);
-      expect(original.nodeValue).toBe("new");
-    });
-
-    it("preserves an equivalent element and updates its attributes", () => {
-      const parent = element();
-      const original = element("div");
-      const incoming = element("div");
-
-      original.setAttribute("obsolete", "yes");
-      original.setAttribute("shared", "old");
-      incoming.setAttribute("shared", "new");
-      incoming.setAttribute("added", "yes");
-
-      parent.append(original);
-      setEquivalent(original, incoming, 0);
-
-      patchers.replaceWith(original, [incoming]);
-
-      expect(parent.firstChild).toBe(original);
-      expect(original.hasAttribute("obsolete")).toBe(false);
-      expect(original.getAttribute("shared")).toBe("new");
-      expect(original.getAttribute("added")).toBe("yes");
-      expect(mocks.disableState).toHaveBeenCalledOnce();
-      expect(mocks.disableState).toHaveBeenCalledWith(original);
-    });
-
-    it("reconciles children of an equivalent element", () => {
-      const parent = element();
-      const original = element("div");
-      const existingChild = element("span");
-      const incoming = element("div");
-      const incomingChild = element("p");
-
-      original.append(existingChild);
-      incoming.append(incomingChild);
-      parent.append(original);
-      setEquivalent(original, incoming, 0);
-
-      patchers.replaceWith(original, [incoming]);
-
-      expect(parent.firstChild).toBe(original);
-      expect(original.firstChild).toBe(incomingChild);
-      expect(incomingChild.parentNode).toBe(original);
-      expect(mocks.disableState).toHaveBeenCalledWith(original);
-    });
-
-    it("replaces the original when no equivalent node is found", () => {
-      const parent = element();
-      const original = element("span");
-      const incoming = element("p");
-
-      parent.append(original);
-
-      patchers.replaceWith(original, [incoming]);
-
-      expect(parent.firstChild).toBe(incoming);
-      expect(original.parentNode).toBeNull();
-    });
-
-    it("does not call findFirstEquivalentNode when the list is empty", () => {
-      const original = element("span");
-
-      patchers.replaceWith(original, []);
-
-      expect(mocks.findFirstEquivalentNode).not.toHaveBeenCalled();
-    });
+    expect(children(parent)).toEqual([first, replacement, last]);
   });
 
-  describe("replaceChildren", () => {
-    it("appends nodes when the element has no children", () => {
-      const parent = element();
-      const first = element("i");
-      const second = element("b");
+  it("reuses the first equivalent node and preserves its identity", () => {
+    const parent = createElement("div");
+    const el = createElement("span", "old");
+    const first = createElement("p", "first");
+    const equivalent = createElement("span", "new");
+    const last = createElement("p", "last");
 
-      patchers.replaceChildren(parent, [first, second]);
+    parent.append(el);
 
-      expect([...parent.childNodes]).toEqual([first, second]);
-    });
+    mocks.findFirstEquivalentNode.mockReturnValueOnce([equivalent, 1]);
 
-    it("replaces existing children when no equivalents are found", () => {
-      const parent = element();
-      const oldFirst = element("span");
-      const oldSecond = element("b");
-      const newFirst = element("i");
-      const newSecond = element("p");
+    patchers.replaceWith(el, [first, equivalent, last]);
 
-      parent.append(oldFirst, oldSecond);
+    expect(children(parent)).toEqual([first, el, last]);
+    expect(parent.childNodes[1]).toBe(el);
+    expect(el.textContent).toBe("new");
+  });
 
-      patchers.replaceChildren(parent, [newFirst, newSecond]);
+  it("updates attributes and children when reusing an equivalent element", () => {
+    const parent = createElement("div");
+    const el = createElement("div", "old");
+    const replacement = createElement("div", "new");
 
-      expect([...parent.childNodes]).toEqual([newFirst, newSecond]);
-      expect(oldFirst.parentNode).toBeNull();
-      expect(oldSecond.parentNode).toBeNull();
-    });
+    el.setAttribute("obsolete", "old");
+    el.setAttribute("shared", "old");
+    replacement.setAttribute("shared", "new");
+    replacement.setAttribute("added", "new");
 
-    it("removes obsolete children when the new list is shorter", () => {
-      const parent = element();
-      const first = element("i");
-      const second = element("b");
-      const third = element("p");
+    parent.append(el);
+    patchers.replaceWith(el, [replacement]);
 
-      parent.append(first, second, third);
+    expect(parent.firstChild).toBe(el);
+    expect(el.getAttribute("obsolete")).toBeNull();
+    expect(el.getAttribute("shared")).toBe("new");
+    expect(el.getAttribute("added")).toBe("new");
+    expect(el.textContent).toBe("new");
+    expect(mocks.disableState).toHaveBeenCalledWith(el);
+  });
 
-      patchers.replaceChildren(parent, [element("span")]);
+  it("does not update element attributes when replacing different node names", () => {
+    const parent = createElement("div");
+    const el = createElement("span", "old");
+    const replacement = createElement("p", "new");
 
-      expect(parent.childNodes).toHaveLength(1);
-      expect(parent.firstChild!.nodeName).toBe("SPAN");
-      expect(second.parentNode).toBeNull();
-      expect(third.parentNode).toBeNull();
-    });
+    parent.append(el);
+    patchers.replaceWith(el, [replacement]);
 
-    it("removes all children when the new list is empty", () => {
-      const parent = element();
-      const first = element("i");
-      const second = element("b");
+    expect(parent.firstChild).toBe(replacement);
+    expect(mocks.disableState).not.toHaveBeenCalled();
+    expect(mocks.attribute).not.toHaveBeenCalled();
+  });
+});
 
-      parent.append(first, second);
+describe("patchers.replaceChildren", () => {
+  it("removes all existing children when given no nodes", () => {
+    const el = createElement("div");
+    el.append(createElement("span"), createElement("p"));
 
-      patchers.replaceChildren(parent, []);
+    patchers.replaceChildren(el, []);
 
-      expect(parent.childNodes).toHaveLength(0);
-      expect(first.parentNode).toBeNull();
-      expect(second.parentNode).toBeNull();
-    });
+    expect(el.childNodes).toHaveLength(0);
+  });
 
-    it("reuses an equivalent child at the same index", () => {
-      const parent = element();
-      const existing = element("span");
-      const incoming = element("span");
+  it("inserts supplied nodes and removes obsolete children", () => {
+    const el = createElement("div");
+    const oldFirst = createElement("span", "old first");
+    const oldSecond = createElement("p", "old second");
+    const newFirst = createElement("strong", "new first");
+    const newSecond = createElement("em", "new second");
 
-      parent.append(existing);
-      setEquivalent(incoming, existing, 0);
+    el.append(oldFirst, oldSecond);
+    patchers.replaceChildren(el, [newFirst, newSecond]);
 
-      patchers.replaceChildren(parent, [incoming]);
+    expect(children(el)).toEqual([newFirst, newSecond]);
+  });
 
-      expect(parent.firstChild).toBe(existing);
-      expect(mocks.findFirstEquivalentNode).toHaveBeenCalledWith(
-        expect.anything(),
-        incoming,
-        0,
-      );
-    });
+  it("appends nodes when there are no remaining children", () => {
+    const el = createElement("div");
+    const first = createElement("span");
+    const second = createElement("p");
 
-    it("moves an equivalent child from a later index into its new position", () => {
-      const parent = element();
-      const first = element("i");
-      const second = element("span");
-      const incoming = element("span");
+    patchers.replaceChildren(el, [first, second]);
 
-      parent.append(first, second);
-      setEquivalent(incoming, second, 1);
+    expect(children(el)).toEqual([first, second]);
+  });
 
-      patchers.replaceChildren(parent, [incoming]);
+  it("reuses equivalent children at their matching positions", () => {
+    const el = createElement("div");
+    const first = createElement("span", "first");
+    const second = createElement("p", "second");
+    const replacementFirst = createElement("span", "updated first");
+    const replacementSecond = createElement("p", "updated second");
 
-      expect(parent.firstChild).toBe(second);
-      expect(second.parentNode).toBe(parent);
-      expect(first.parentNode).toBeNull();
-    });
+    el.append(first, second);
+    patchers.replaceChildren(el, [replacementFirst, replacementSecond]);
 
-    it("preserves equivalent element identity while updating its attributes", () => {
-      const parent = element();
-      const existing = element("div");
-      const incoming = element("div");
+    expect(children(el)).toEqual([first, second]);
+    expect(first.textContent).toBe("updated first");
+    expect(second.textContent).toBe("updated second");
+  });
 
-      existing.setAttribute("old", "yes");
-      incoming.setAttribute("new", "yes");
+  it("moves an equivalent child into the requested position", () => {
+    const el = createElement("div");
+    const first = createElement("span", "first");
+    const second = createElement("p", "second");
+    const replacement = createElement("p", "updated second");
+    const newFirst = createElement("strong", "new first");
 
-      parent.append(existing);
-      setEquivalent(incoming, existing, 0);
+    el.append(first, second);
+    patchers.replaceChildren(el, [replacement, newFirst]);
 
-      patchers.replaceChildren(parent, [incoming]);
+    expect(children(el)).toEqual([second, newFirst]);
+    expect(second.textContent).toBe("updated second");
+  });
 
-      expect(parent.firstChild).toBe(existing);
-      expect(existing.hasAttribute("old")).toBe(false);
-      expect(existing.getAttribute("new")).toBe("yes");
-      expect(mocks.disableState).toHaveBeenCalledWith(existing);
-    });
+  it("updates attributes and nested children of reused elements", () => {
+    const el = createElement("div");
+    const existing = createElement("section");
+    const oldChild = createElement("span", "old");
+    const replacement = createElement("section");
+    const newChild = createElement("p", "new");
 
-    it("preserves equivalent text node identity while updating its value", () => {
-      const parent = element();
-      const existing = text("old");
-      const incoming = text("new");
+    existing.setAttribute("old", "value");
+    replacement.setAttribute("new", "value");
+    existing.append(oldChild);
+    replacement.append(newChild);
+    el.append(existing);
 
-      parent.append(existing);
-      setEquivalent(incoming, existing, 0);
+    patchers.replaceChildren(el, [replacement]);
 
-      patchers.replaceChildren(parent, [incoming]);
+    expect(el.firstChild).toBe(existing);
+    expect(existing.hasAttribute("old")).toBe(false);
+    expect(existing.getAttribute("new")).toBe("value");
+    expect(existing.firstChild).toBe(newChild);
+    expect(mocks.disableState).toHaveBeenCalledWith(existing);
+  });
+});
 
-      expect(parent.firstChild).toBe(existing);
-      expect(existing.nodeValue).toBe("new");
-    });
+describe("patch", () => {
+  it("uses the patcher specified by the position attribute", () => {
+    const el = createElement("div");
+    const node = createElement("span");
+    const listener = vi.fn();
+
+    el.setAttribute("position", "append");
+    el.addEventListener("render", listener);
+
+    patch(el, [node]);
+
+    expect(el.firstChild).toBe(node);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(mocks.attribute).toHaveBeenCalledWith(el, "position");
+  });
+
+  it("uses replaceChildren when the position attribute is missing", () => {
+    const el = createElement("div");
+    const old = createElement("span");
+    const replacement = createElement("p");
+
+    el.append(old);
+    patch(el, [replacement]);
+
+    expect(children(el)).toEqual([replacement]);
+  });
+
+  it("uses replaceChildren for an unknown position", () => {
+    const el = createElement("div");
+    const replacement = createElement("p");
+
+    el.setAttribute("position", "unknown");
+    patch(el, [replacement]);
+
+    expect(children(el)).toEqual([replacement]);
+  });
+
+  it("dispatches the render event after patching", () => {
+    const el = createElement("div");
+    const listener = vi.fn();
+
+    el.setAttribute("position", "append");
+    el.addEventListener("render", listener);
+
+    patch(el, [createElement("span")]);
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(el.firstChild).toBeInstanceOf(Element);
+    expect(mocks.renderEvent).toBeInstanceOf(Event);
+  });
+
+  it("dispatches the render event when no nodes are supplied", () => {
+    const el = createElement("div");
+    const listener = vi.fn();
+
+    el.setAttribute("position", "append");
+    el.addEventListener("render", listener);
+
+    patch(el, []);
+
+    expect(listener).toHaveBeenCalledOnce();
   });
 });

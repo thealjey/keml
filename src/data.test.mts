@@ -3,6 +3,7 @@ import {
   MutationType,
   abortElements,
   attrEventQueue,
+  broadcastQueue,
   cancelElements,
   clearFocusElement,
   clearNeedsSse,
@@ -10,11 +11,13 @@ import {
   clearStateDirty,
   clearTransitioning,
   concealEvent,
+  createBroadcastChannel,
   discoverEvent,
   discoverQueue,
   dropCompleteEvent,
   failureEvent,
   fetchElements,
+  getBroadcastChannel,
   getFocusElement,
   getNeedsSse,
   getOnDragEnter,
@@ -238,5 +241,39 @@ describe("data", () => {
       [el, "title"],
       [el, "class"],
     ]);
+  });
+
+  it("creates the shared broadcast channel", () => {
+    const channel = new EventTarget();
+    const constructor = vi.fn(function (this: EventTarget, name: string) {
+      expect(name).toBe("KEML");
+      return channel;
+    });
+
+    vi.stubGlobal("BroadcastChannel", constructor);
+
+    createBroadcastChannel();
+
+    expect(constructor).toHaveBeenCalledExactlyOnceWith("KEML");
+    expect(getBroadcastChannel()).toBe(channel);
+  });
+
+  it("queues incoming broadcast messages", () => {
+    const channel = new EventTarget();
+
+    vi.stubGlobal(
+      "BroadcastChannel",
+      vi.fn(function (this: EventTarget) {
+        return channel;
+      }),
+    );
+
+    createBroadcastChannel();
+
+    const data = { actions: "update", results: ["<div>Updated</div>"] };
+
+    channel.dispatchEvent(new MessageEvent("message", { data }));
+
+    expect(broadcastQueue).toEqual([data]);
   });
 });

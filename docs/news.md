@@ -1,5 +1,12 @@
 # News
 
+## v4.2
+
+Added:
+
+- [broadcast](./api/result/broadcast)
+- [render event](./api/event/index#keml-defined-events)
+
 ## v4.1
 
 Added:

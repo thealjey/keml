@@ -174,6 +174,7 @@ export default defineConfig({
               items: [
                 { text: "success", link: "/api/result/success" },
                 { text: "failure", link: "/api/result/failure" },
+                { text: "broadcast", link: "/api/result/broadcast" },
                 {
                   text: "render",
                   link: "/api/result/render/",
