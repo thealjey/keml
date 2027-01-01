@@ -31,8 +31,9 @@ than one), and receives all results from beginning to end (if any), every time.
 With SSE, connections are managed centrally, and elements can only receive
 future results (there is no beginning).
 
-A little more restrictive? Sure. But when many elements need the same updates,
-sharing connections makes a considerable difference.
+A little more restrictive? Sure. But if these restrictions fit your use case
+and you want your server to continuously deliver new results to a large number
+of elements, sharing connections does make a difference.
 
 ---
 
