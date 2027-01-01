@@ -84,9 +84,7 @@ const idPattern = new URLPattern({ pathname: "/:id(\\d+)/" });
 
 const findTodo = (url: string) => {
   const id = +(idPattern.exec(url)?.pathname.groups["id"] ?? "");
-  if (!id) {
-    return;
-  }
+
   for (const todo of todos) {
     if (id === todo.id) {
       return todo;
