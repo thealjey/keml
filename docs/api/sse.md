@@ -4,11 +4,9 @@
 Persistent connections are subject to inherent limits across browser tabs on the
 same domain when using HTTP/1.1.
 
-KEML minimizes the number of connections when connecting to SSE streams, while
-remaining spec compliant. But you are still advised to limit them as much as
-possible.
-
-Reuse the same endpoint for SSE communication and only change the event type.
+The good news is that you don't really need to worry about it. All `sse`
+elements connecting to the same endpoint will automatically share a single
+connection!
 :::
 
 SSE, or
@@ -21,17 +19,20 @@ repeated requests.
 
 But wait. Couldn't we do exactly the same thing with ordinary streaming `fetch`?
 
-Absolutely! You could build the very same clock below using fetch. So what's
-the catch?
+Absolutely! You could build the very same clock below using fetch. Both
+approaches allow the server to send updates whenever they're available.
 
-Every fetching element gets its own dedicated connection and receives all
-results from beginning to end (if any), every time.
+The difference lies in what each approach assumes, and what those assumptions
+allow.
 
-SSE takes a different approach: connections are shared centrally, and
-subscribers can receive only future results - there's no beginning.
+With fetch, every element gets its own connection pool (yes, there could be more
+than one), and receives all results from beginning to end (if any), every time.
 
-A little more restrictive? Sure. Considerably cheaper when you have lots of
-consumers? Also yes.
+With SSE, connections are managed centrally, and elements can only receive
+future results (there is no beginning).
+
+A little more restrictive? Sure. But when many elements need the same updates,
+sharing connections makes a considerable difference.
 
 ---
 
