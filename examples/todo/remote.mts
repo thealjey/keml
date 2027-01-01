@@ -80,12 +80,13 @@ const render = async (name: string, data?: Data) =>
     { headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 
-const findTodo = (pathname: string) => {
-  const match = /(\d+)\/$/.exec(pathname);
-  if (!match) {
+const idPattern = new URLPattern({ pathname: "/:id(\\d+)/" });
+
+const findTodo = (url: string) => {
+  const id = +(idPattern.exec(url)?.pathname.groups["id"] ?? "");
+  if (!id) {
     return;
   }
-  const id = +match[1]!;
   for (const todo of todos) {
     if (id === todo.id) {
       return todo;
@@ -118,7 +119,7 @@ const getCompletedPartial: Resolver = () =>
 const getTodo: Resolver = ({ url }) => {
   const u = new URL(url);
   const state = u.searchParams.get("state");
-  const todo = findTodo(u.pathname);
+  const todo = findTodo(url);
 
   return todo ?
       render("item", { ...todo, state })
@@ -139,7 +140,7 @@ const createTodo: Resolver = async req => {
 const renameTodo: Resolver = async req => {
   const data = await req.formData();
   const title = data.get("todo");
-  const todo = findTodo(new URL(req.url).pathname);
+  const todo = findTodo(req.url);
 
   if (title && typeof title === "string" && todo) {
     todo.title = title;
@@ -163,7 +164,7 @@ const toggleAll: Resolver = async req => {
 const toggleTodo: Resolver = async req => {
   const data = await req.formData();
   const completed = data.get("completed") === "on";
-  const todo = findTodo(new URL(req.url).pathname);
+  const todo = findTodo(req.url);
 
   if (todo) {
     todo.completed = completed;
@@ -174,7 +175,7 @@ const toggleTodo: Resolver = async req => {
 };
 
 const removeTodo: Resolver = ({ url }) => {
-  const todo = findTodo(new URL(url).pathname);
+  const todo = findTodo(url);
 
   if (todo) {
     todos = todos.filter(({ id }) => id !== todo.id);
@@ -201,7 +202,7 @@ export const route: Record<
   },
   "/active/": { GET: { full: getActive, partial: getActivePartial } },
   "/completed/": { GET: { full: getCompleted, partial: getCompletedPartial } },
-  "/*/": {
+  [idPattern.pathname]: {
     GET: { partial: getTodo },
     POST: { partial: renameTodo },
     PUT: { partial: toggleTodo },

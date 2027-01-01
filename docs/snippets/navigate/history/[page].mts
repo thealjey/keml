@@ -4,11 +4,21 @@ const pages: Record<string, string> = {
   c: "<p>The C page content.</p>",
 };
 
-export default ({ headers, url }: Request) =>
-  new Response(
-    headers.get("X-Requested-With") === "XMLHttpRequest" ?
-      (pages[parseParam(url)] ?? "404")
-    : `<div>
+const namePattern = new URLPattern({ pathname: "/:name/" });
+
+export default ({ headers, url }: Request) => {
+  const name = namePattern.exec(url)?.pathname.groups["name"] ?? "";
+  const page = pages[name];
+
+  if (page == null) {
+    return new Response(null, { status: 404 });
+  }
+
+  if (headers.get("X-Requested-With") === "XMLHttpRequest") {
+    return new Response(page);
+  }
+
+  return new Response(`<div>
   <a
     href="../a"
     on:click="pushStateA"
@@ -62,9 +72,6 @@ export default ({ headers, url }: Request) =>
   result="historyResult"
   render="historyResult"
 >
-  ${pages[parseParam(url)] ?? "404"}
-</div>
-`,
-  );
-
-const parseParam = (url: string) => /\/([^\/]+)\/$/.exec(url)?.[1] ?? "";
+  ${page}
+</div>`);
+};

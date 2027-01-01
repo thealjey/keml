@@ -4,11 +4,21 @@ const pages: Record<string, string> = {
   c: '<div class="h-100 bg-blue"></div>',
 };
 
-export default ({ headers, url }: Request) =>
-  new Response(
-    headers.get("X-Requested-With") === "XMLHttpRequest" ?
-      (pages[parseParam(url)] ?? "404")
-    : `<p>
+const namePattern = new URLPattern({ pathname: "/:name/" });
+
+export default ({ headers, url }: Request) => {
+  const name = namePattern.exec(url)?.pathname.groups["name"] ?? "";
+  const page = pages[name];
+
+  if (page == null) {
+    return new Response(null, { status: 404 });
+  }
+
+  if (headers.get("X-Requested-With") === "XMLHttpRequest") {
+    return new Response(page);
+  }
+
+  return new Response(`<p>
   This example uses
   <a href="https://animate.style/" target="_blank">Animate.css</a>
   for the transition animations.
@@ -45,9 +55,6 @@ export default ({ headers, url }: Request) =>
   render="transitionResult"
   transition
 >
-  ${pages[parseParam(url)] ?? "404"}
-</div>
-`,
-  );
-
-const parseParam = (url: string) => /\/([^\/]+)\/$/.exec(url)?.[1] ?? "";
+  ${page}
+</div>`);
+};
