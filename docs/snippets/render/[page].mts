@@ -4,7 +4,7 @@ const pages: Record<string, string> = {
   c: '<div class="h-100 bg-blue"></div>',
 };
 
-const namePattern = new URLPattern({ pathname: "/:name/" });
+const namePattern = new URLPattern({ pathname: "/render/:name/" });
 
 export default ({ headers, url }: Request) => {
   const name = namePattern.exec(url)?.pathname.groups["name"] ?? "";
